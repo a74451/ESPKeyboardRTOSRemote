@@ -1,0 +1,185 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/semphr.h>
+#include <freertos/queue.h>
+
+#include <Adafruit_GFX.h>
+#include <Arduino.h>
+#include "USB.h"
+#include "USBHIDKeyboard.h"
+#include <USBHIDMouse.h>
+#include <Adafruit_ST7735.h>
+#include <ESPAsyncWebServer.h>
+#include <DNSServer.h>
+#include <vector>
+#include <Preferences.h>
+#include <FS.h>
+#include <SD_MMC.h>
+#include <LittleFS.h>
+#include <esp_now.h>
+
+// --- Hardware Pinout ---
+#define TFT_SCLK               10
+#define TFT_MOSI               11
+#define TFT_CS                 12
+#define TFT_DC                 13
+#define TFT_RST                14
+#define TFT_BL                 38 
+#define BUTTON_PIN             0 
+
+// --- Configurações Físicas Corretas do Cartão SD (SDMMC 4-Bit) ---
+#define SD_CLK_PIN             17
+#define SD_CMD_PIN             18  // CMD (MOSI no SPI)
+#define SD_D0_PIN              16  // DAT0 (MISO no SPI)
+#define SD_D1_PIN              15  // DAT1
+#define SD_D2_PIN              48  // DAT2
+#define SD_D3_PIN              47  // DAT3 / Card Detect / CS
+
+// --- Configurações Gerais do Sistema ---
+#define CONFIG_FILE_PATH       "/config.json"         
+#define WIFI_SSID_PREFIX       "ESPKey"            
+#define WIFI_PASSWORD          "12345678"             
+#define PORTAL_IP_STR          "192.168.4.1"          
+#define MDNS_HOSTNAME          "espkey"
+#define ST77XX_DARKGREY        0x4208 
+
+// --- Modos de Bypass de Segurança ---
+#define BYPASS_DISABLED        0
+#define BYPASS_GRACE           1
+#define BYPASS_BLE             2
+#define BYPASS_USB             3
+
+// --- Estados de Modo de Link Remoto (ESP-NOW) ---
+#define LINK_MODE_OFF          0
+#define LINK_MODE_CONTROLLER   1
+#define LINK_MODE_RECEIVER     2
+
+// --- Definições de Memória e Transmissão ---
+#define SERIAL_RX_BUF_SIZE     4096  // Tamanho do buffer circular da porta serial
+#define CLIPBOARD_MAX_TEXT     4096  // Teto máximo para strings de clipboard/payloads
+#define STACK_SIZE_MACRO       4096 
+#define STACK_SIZE_BUTTON      3072 
+#define STACK_SIZE_DISPLAY     2048 
+
+struct MenuItem {
+  String name;
+  String content;
+  bool isFolder = false;
+  int parentId = -1; // ID da pasta pai (-1 indica que está na raiz)
+  int id = -1;       // ID próprio para mapeamento na árvore
+};
+
+// Definição dos comandos síncronos da Fila BLE
+enum BleCommand {
+  CMD_NONE = 0,
+  CMD_SYNC_CONFIG = 1
+};
+
+
+// Mutex de proteção do barramento SPI compartilhado
+extern SemaphoreHandle_t spiMutex;
+extern SemaphoreHandle_t usbMutex;
+
+// Gerenciadores do FreeRTOS globais
+extern SemaphoreHandle_t buttonSemaphore;
+extern QueueHandle_t bleCommandQueue;
+extern TaskHandle_t displayTaskHandle;
+
+// Assinaturas de controle de tarefas
+void IRAM_ATTR buttonISR();
+
+// Controle de Automações em Segundo Plano
+extern TaskHandle_t macroTaskHandle;
+extern String activeMacroJson;
+extern volatile bool macroPaused;
+
+// Declaração de variáveis globais
+extern Adafruit_ST7735 tft;
+extern USBHIDKeyboard Keyboard;
+extern USBHIDMouse Mouse;
+extern AsyncWebServer server;
+extern DNSServer dnsServer;
+
+// Gerenciadores da Árvore de Menus
+extern std::vector<MenuItem> menuDatabase;     // Armazena todos os itens e pastas estruturados
+extern std::vector<int> currentVisibleItems;   // IDs dos itens visíveis no nível atual
+extern int currentFolderId;                    // ID da pasta em que o usuário está no momento (-1 = raiz)
+extern int selectedIndex;                      // Índice do cursor focado na lista visível
+
+extern bool longClickExecuted;
+const unsigned long DEBOUNCE_TIME = 50;
+const unsigned long LONG_CLICK_TIME = 800; 
+
+extern Preferences preferences;
+extern int rotationSetting;
+extern String activeSSID;
+extern int globalTypingDelay;
+
+// Controle de estado das interfaces de rádio
+extern bool wifiEnabled;
+extern bool bleEnabled;
+extern bool saveFolderEnabled; 
+extern bool bootDiagEnabled;
+
+extern bool pinEnabled;
+extern int bypassMode;
+extern String storedPin;
+extern bool isDeviceLocked;
+extern bool isDebugging;
+
+// Ponteiro global para o sistema de arquivos ativo
+extern FS* myFS;
+extern bool sdCardMounted;
+extern bool usbMscMode;
+extern String activeConfigPath; 
+
+extern int remoteLinkMode;
+extern uint8_t broadcastAddress[6]; 
+extern unsigned long pendingRebootTime; 
+extern bool clipboardMode; // Modo dedicado de ponte de clipboard (ESP-NOW)
+
+enum KbLayout { LAYOUT_US = 0, LAYOUT_BR = 1 };
+extern int activeLayout;
+
+// Comando embutido do Create Agent - Download (o PC baixa da URL)
+const char* CMD_CREATE_AGENT_DOWNLOAD_WIN =
+  "mkdir \"%USERPROFILE%\\ESPKeyAgent\" 2>nul\n"
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\" && curl -L -s -S -o agent.py https://infopreco.com/ble/agent/agent.py\n";
+
+const char* CMD_INSTALL_PYTHON_WIN =
+  "mkdir \"%USERPROFILE%\\ESPKeyAgent\\python\" 2>nul\n"
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\" && curl -L -s -S -o python.zip https://www.python.org/ftp/python/3.12.7/python-3.12.7-embed-amd64.zip\n"
+  "tar -xf python.zip -C \"python\" && del python.zip\n"
+  "cd python\n"
+  "echo python312.zip>python312._pth\n"
+  "echo.>>python312._pth\n"
+  "echo import site>>python312._pth\n"
+  "curl -L -s -S -o get-pip.py https://bootstrap.pypa.io/get-pip.py\n"
+  "python.exe get-pip.py && del get-pip.py\n";
+ 
+const char* CMD_INSTALL_LIBS_WIN =
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\\python\" && python.exe -m pip install -q pyserial pyperclip\n";
+
+const char* CMD_RUN_AGENT_WIN =
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\" && \"python\\python.exe\" agent.py\n";
+
+// Assinatura de Funções
+void setWiFiState(bool enable);
+void setBLEState(bool enable);
+void setSaveFolderState(bool enable); 
+void drawMessageScreen(String message, uint16_t color, int textY = -1, int textSize = 1);
+void executeAction(String jsonStr); 
+void stopActiveMacro(); 
+void updateRadioMenuTexts();
+void resetScroll();
+void renderLockScreen();
+void renderDisplay();
+void setupESPNowLink();      
+void renderReceiverScreen(); 
+void setupMassStorageMode(); 
+void setupESPNowClipboard();
+void setupClipboardMode();
+#endif

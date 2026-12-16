@@ -1,0 +1,13 @@
+# Copias do projeto inteiro concatenado (geradas pelo one.ps1) — contem dados pessoais
+destino*.txt
+
+# Perfis pessoais (tem login e senha reais). No repositorio vai o exemplo sanitizado:
+# profiles/work.example.json
+profiles/default.json
+profiles/macros.json
+
+# Compilacao
+build/
+*.bin
+*.elf
+*.map

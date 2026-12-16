@@ -1,0 +1,317 @@
+#include <SPI.h> 
+#include <DNSServer.h>
+#include <Preferences.h>
+
+#include "Config.h"
+#include "FileSystem.h"
+#include "WebServerHandler.h"
+#include "Display.h"
+#include "BleHandler.h"
+#include "RadioManager.h"
+#include "MassStorage.h"
+#include "ClipboardBridge.h"
+
+// Inicialização de hardware
+Adafruit_ST7735 tft = Adafruit_ST7735(TFT_CS, TFT_DC, TFT_RST);
+USBHIDKeyboard Keyboard;
+USBHIDMouse Mouse;
+AsyncWebServer server(80);
+DNSServer dnsServer;
+
+// Banco de dados do Menu
+std::vector<MenuItem> menuDatabase;     
+std::vector<int> currentVisibleItems;   
+int currentFolderId = -1;              
+int selectedIndex = 0;                 
+
+// Controle das preferências e rotação
+Preferences preferences;
+int rotationSetting = 1; 
+String activeSSID = ""; 
+
+// Gerenciadores de Tarefas e Sinais do FreeRTOS
+TaskHandle_t macroTaskHandle = NULL;
+TaskHandle_t displayTaskHandle = NULL;
+String activeMacroJson = "";
+volatile bool macroPaused = false;
+
+SemaphoreHandle_t buttonSemaphore = NULL;
+QueueHandle_t bleCommandQueue = NULL;
+SemaphoreHandle_t spiMutex = NULL; // Instancia o Mutex de Hardware
+SemaphoreHandle_t usbMutex = NULL; 
+
+FS* myFS = NULL;
+bool sdCardMounted = false;
+bool usbMscMode = false;
+
+// INTERRUPÇÃO POR HARDWARE (ISR): Executada instantaneamente ao clicar no botão físico
+void IRAM_ATTR buttonISR() {
+  BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+  // Entrega o semáforo liberando a tarefa do botão
+  xSemaphoreGiveFromISR(buttonSemaphore, &xHigherPriorityTaskWoken);
+  if (xHigherPriorityTaskWoken) {
+    portYIELD_FROM_ISR();
+  }
+}
+
+// TAREFA ASSÍNCRONA 1: Gerenciador de cliques com debounce e pânico (Consumo de CPU: 0% em espera)
+void buttonTask(void *pvParameters) {
+  unsigned long lastPressTime = 0;
+  bool longClickExecuted = false;
+
+  while (true) {
+    // Dorme profundamente até receber o sinal da interrupção física
+    if (xSemaphoreTake(buttonSemaphore, portMAX_DELAY) == pdTRUE) {
+      // Filtro de Debounce por Hardware (150ms)
+      if (millis() - lastPressTime < 150) continue;
+      lastPressTime = millis();
+
+      // Botão de Pânico: Se houver macro rodando, qualquer toque para tudo imediatamente!
+      if (macroTaskHandle != NULL) {
+        stopActiveMacro();
+        continue;
+      }
+
+      longClickExecuted = false;
+      // Monitora se o botão continua pressionado para detectar clique longo
+      while (digitalRead(BUTTON_PIN) == LOW) {
+        if (millis() - lastPressTime >= LONG_CLICK_TIME) {
+          executeLongClick();
+          longClickExecuted = true;
+          break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
+
+      // --- FILTRO DE ESTABILIZAÇÃO DE SUBIDA ---
+      // O botão foi solto! Aguarda 100ms para os contatos elétricos estabilizarem
+      vTaskDelay(pdMS_TO_TICKS(100));
+      
+      // Limpa do semáforo qualquer sinal espúrio de ruído gerado ao soltar o botão
+      xSemaphoreTake(buttonSemaphore, 0);
+
+      // Se o botão foi solto antes do tempo limite, executa clique curto
+      if (!longClickExecuted) {
+        executeShortClick();
+      }
+    }
+  }
+}
+
+// TAREFA ASSÍNCRONA 2: Controle de Scroll protegido por Mutex SPI
+void displayTask(void *pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+  const TickType_t xFrequency = pdMS_TO_TICKS(30);
+
+  while (true) {
+    // Tenta obter o barramento SPI. Se livre, atualiza o scroll
+    if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(25)) == pdTRUE) {
+      handleScrollText();
+      xSemaphoreGive(spiMutex);
+    }
+    vTaskDelayUntil(&xLastWakeTime, xFrequency);
+  }
+}
+
+// Função Auxiliar de Desenho de Log na Tela
+void printDiagnosticStep(String stepTitle, String detail, uint16_t color, int delayTime) {
+  if (bootDiagEnabled) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setCursor(5, 5);
+    tft.setTextColor(ST77XX_YELLOW);
+    tft.setTextSize(1);
+    tft.println("ESPKEY BOOT SYSTEM");
+    tft.drawFastHLine(0, 18, tft.width(), ST77XX_DARKGREY);
+    
+    tft.setCursor(5, 25);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.println(stepTitle);
+    
+    tft.setCursor(5, 45);
+    tft.setTextColor(color);
+    tft.println(detail);
+    
+    delay(delayTime);
+  }
+}
+
+void setup() {
+  Serial.setRxBufferSize(SERIAL_RX_BUF_SIZE); 
+  Serial.begin(115200);
+  
+  // Inicializa o gerador interno usando ruído real de hardware do ESP32
+  randomSeed(esp_random()); 
+
+  // Criação dos Gerenciadores do FreeRTOS
+  spiMutex = xSemaphoreCreateMutex();
+  usbMutex = xSemaphoreCreateMutex();
+  buttonSemaphore = xSemaphoreCreateBinary();
+  bleCommandQueue = xQueueCreate(10, sizeof(BleCommand)); 
+  
+  // Configuração física das linhas de controle do Display e Botão
+  pinMode(TFT_CS, OUTPUT);
+  digitalWrite(TFT_CS, HIGH); 
+  pinMode(TFT_BL, OUTPUT);
+  digitalWrite(TFT_BL, HIGH); 
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  // --- 1. CARREGAMENTO PRECOCE DAS PREFERÊNCIAS (NVS) ---
+  // Lemos as configurações primeiro para saber a rotação e o estado do PIN imediatamente
+  preferences.begin("system", false);
+  rotationSetting   = preferences.getInt("rotation", 1); 
+  wifiEnabled       = preferences.getBool("wifi_on", true);
+  bleEnabled        = preferences.getBool("ble_on", false);
+  saveFolderEnabled = preferences.getBool("save_folder", true);
+  bootDiagEnabled   = preferences.getBool("boot_diag", false);
+
+  pinEnabled        = preferences.getBool("pin_enabled", false);
+  bypassMode        = preferences.getInt("bypass_mode", BYPASS_DISABLED);
+  storedPin         = preferences.getString("stored_pin", "1234");
+  remoteLinkMode    = preferences.getInt("link_mode", LINK_MODE_OFF);
+  globalTypingDelay = preferences.getInt("typing_delay", 5);
+
+  usbMscMode        = preferences.getBool("usb_msc", false);
+  clipboardMode     = preferences.getBool("clip_mode", false);
+  activeLayout      = preferences.getInt("kb_layout", LAYOUT_US);
+
+  preferences.end(); // Fecha transacao NVS de leitura de boot
+  
+  // Se a proteção por PIN estiver ativa, o dispositivo inicia bloqueado por padrão
+  isDeviceLocked = pinEnabled;
+
+  // --- 2. INICIALIZAÇÃO ÚNICA DO DISPLAY (Usa a rotação carregada da NVS) ---
+  SPI.begin(TFT_SCLK, -1, TFT_MOSI, -1); 
+  tft.initR(INITR_MINI160x80); 
+  tft.setRotation(rotationSetting); // Aplica a rotação correta desde o início do boot sem flickering
+  tft.invertDisplay(true); 
+  tft.setTextWrap(true);
+
+  // --- 3. SEGUIMENTO DA INICIALIZAÇÃO PADRÃO (Sem telas de espera!) ---
+  
+  // --- ETAPA 1: ARMAZENAMENTO ---
+  printDiagnosticStep("ETAPA 1/4: STORAGE", "Initializing SD Card...", ST77XX_WHITE, 500);
+  SD_MMC.setPins(SD_CLK_PIN, SD_CMD_PIN, SD_D0_PIN, SD_D1_PIN, SD_D2_PIN, SD_D3_PIN);
+  
+  if (SD_MMC.begin("/sdcard", false, false, 20000)) {
+    myFS = &SD_MMC;
+    sdCardMounted = true;
+    printDiagnosticStep("ETAPA 1/4: STORAGE", "SUCCESS:\nSD Card (4-bit mode)", ST77XX_GREEN, 2000);
+  } else {
+    if (LittleFS.begin(true)) {
+      myFS = &LittleFS;
+      sdCardMounted = false;
+      printDiagnosticStep("ETAPA 1/4: STORAGE", "FALLBACK:\nInternal Flash (LittleFS)", ST77XX_YELLOW, 2000);
+    } else {
+      printDiagnosticStep("ETAPA 1/4: STORAGE", "CRITICAL ERROR:\nNo Storage Mounted!", ST77XX_RED, 3000);
+    }
+  }
+
+  // --- DESVIO PARA MODO PENDRIVE (USB MSC) ---
+  // Neste ponto o SD ja foi montado (ETAPA 1) mas nada de USB/HID subiu
+  // ainda. Se a flag estiver ligada e houver SD, assumimos a persona de
+  // armazenamento e NAO seguimos para config/radio/HID/menu.
+  if (usbMscMode && sdCardMounted) {
+    setupMassStorageMode(); // nao retorna: laco ate a saida por retencao
+    return;                 // defensivo
+  }
+  // Fail-safe: flag ligada mas sem SD (caiu no LittleFS) -> limpa e segue normal
+  if (usbMscMode && !sdCardMounted) {
+    preferences.begin("system", false);
+    preferences.putBool("usb_msc", false);
+    preferences.end();
+    usbMscMode = false;
+  }
+
+  // --- ETAPA 2: CONFIGURAÇÃO ---
+  printDiagnosticStep("ETAPA 2/4: CONFIGURATION", "Reading config.json...", ST77XX_WHITE, 500);
+  resolveActiveConfigPath(); 
+  loadConfiguration();
+  printDiagnosticStep("ETAPA 2/4: CONFIGURATION", "SUCCESS:\nMenu parsed to RAM", ST77XX_GREEN, 2000);
+
+  // --- ETAPA 3: PROTOCOLO DE RÁDIO ---
+  if (clipboardMode) {
+    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Clipboard Bridge\nInitializing ESP-NOW...", ST77XX_BLUE, 1500);
+    setupESPNowClipboard();   // inicializa a pilha ESP-NOW do clipboard
+    bleInitialized = false;
+  }
+  else if (remoteLinkMode != LINK_MODE_OFF) {
+    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: ESP-NOW Link\nInitializing wireless link...", ST77XX_BLUE, 1500);
+    setupESPNowLink();
+    bleInitialized = false;
+  }
+  else if (bleEnabled) {
+    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Bluetooth (BLE)\nInitializing stack...", ST77XX_BLUE, 1500);
+    setupBLE();
+    bleInitialized = true;
+  } else {
+    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Wi-Fi AP\nInitializing Access Point...", ST77XX_CYAN, 1500);
+    setupWiFiAndServer();
+    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nSSID: " + activeSSID, ST77XX_GREEN, 3000);
+  }
+  
+  // --- TAKEOVER DO MODO CLIPBOARD (dedicado; nao retorna) ---
+  // Apos USB HID subir (util p/ Fase 3 Type Agent), assume a ponte
+  // de clipboard: tela propria + laco de relay serial<->ESP-NOW.
+  if (clipboardMode) {
+    setupClipboardMode();
+  }
+
+  // --- ETAPA 4: PILHA USB ---
+  printDiagnosticStep("ETAPA 4/4: USB HID STACK", "Initializing USB Devices...", ST77XX_WHITE, 500);
+  Keyboard.begin();
+  Mouse.begin();
+  USB.begin();
+  printDiagnosticStep("ETAPA 4/4: USB HID STACK", "SUCCESS:\nUSB Controller active", ST77XX_GREEN, 2000);
+
+
+  // Inicializa tarefas físicas em segundo plano
+  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), buttonISR, FALLING);
+  xTaskCreatePinnedToCore(buttonTask, "buttonTask", STACK_SIZE_BUTTON, NULL, 3, NULL, 1); 
+  xTaskCreatePinnedToCore(displayTask, "displayTask", STACK_SIZE_DISPLAY, NULL, 1, &displayTaskHandle, 1);
+
+  // Decide qual tela renderizar com base no bloqueio (O Mutex agora é tratado de forma limpa e interna pelas funções)
+  if (isDeviceLocked) {
+    renderLockScreen();
+  } else if (remoteLinkMode == LINK_MODE_RECEIVER) {
+    renderReceiverScreen(); // Abre a tela passiva se o dongle for o receptor plugado no PC
+  } else {
+    renderDisplay();
+  }
+
+} // Fim da função setup()
+
+
+// O loop() principal agora fica extremamente limpo e livre de processamento inútil
+void loop() {
+  // Processa as requisições de DNS pendentes (Portal Cativo)
+  dnsServer.processNextRequest();
+
+  // --- VERIFICAÇÃO DE REBOOT AGENDADO (INATIVIDADE) ---
+  if (pendingRebootTime > 0 && millis() >= pendingRebootTime) {
+    pendingRebootTime = 0; // Evita loop de chamadas
+    
+    // Bloqueia e exibe a mensagem final de carregamento
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillScreen(ST77XX_BLACK);
+      tft.setCursor(5, 30);
+      tft.setTextColor(ST77XX_GREEN);
+      tft.setTextSize(1);
+      tft.println("APPLYING SETTINGS...");
+      tft.println("Rebooting device...");
+      xSemaphoreGive(spiMutex);
+    }
+    delay(1500);
+    ESP.restart(); // Reinicia o hardware limpo
+  }
+
+  // Verifica de forma segura se há comandos síncronos na Fila do BLE
+  BleCommand cmd;
+  if (xQueueReceive(bleCommandQueue, &cmd, 0) == pdTRUE) {
+    if (cmd == CMD_SYNC_CONFIG) {
+      transmitConfigFile();
+    }
+  }
+
+  delay(1);
+}
+

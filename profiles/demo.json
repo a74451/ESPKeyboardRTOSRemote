@@ -1,0 +1,184 @@
+{
+  "1. Hello ESPKey": [
+    "KEY_LEFT_GUI+r",
+    {"delay": 500},
+    "notepad\n",
+    {"delay": 1200},
+    "Ola! Eu sou o ESPKey.\n",
+    "Estou digitando isto como um teclado fisico real.\n",
+    {"delay": 400},
+    "Nenhum software foi instalado neste computador."
+  ],
+  "2. Layout-Proof Demo": {
+    "Type @ and & anywhere": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      "Email: contato",
+      "ALT:64",
+      "espkey.com\n",
+      "Senha: P",
+      "ALT:64",
+      "ss",
+      "ALT:38",
+      "w0rd2026\n",
+      {"delay": 300},
+      "Estes simbolos funcionam em QUALQUER teclado do mundo."
+    ],
+    "Special Chars Parade": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      "Arroba: ",
+      "ALT:64",
+      {"delay": 150},
+      "  E comercial: ",
+      "ALT:38",
+      {"delay": 150},
+      "\nGerados via Alt-Code, imunes ao layout ABNT2."
+    ]
+  },
+  "3. Typing Rhythm": {
+    "Humanized Typing": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      {"typing_delay": 130},
+      "Comecando devagar, ",
+      {"typing_delay": 60},
+      "ganhando ritmo, ",
+      {"typing_delay": 20},
+      "e agora muito rapido!"
+    ],
+    "Slow Motion (VM Safe)": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      {"typing_delay": 200},
+      "Digitacao lenta para terminais laggados ou maquinas virtuais."
+    ]
+  },
+  "4. Randomized Input": {
+    "Human-like Random": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      "Cada pausa abaixo tem duracao aleatoria:\n",
+      "Linha um.\n",
+      {"delay_random": [400, 1500]},
+      "Linha dois.\n",
+      {"delay_random": [400, 1500]},
+      "Linha tres.\n",
+      {"delay_random": [400, 1500]},
+      "Impossivel detectar um padrao de robo."
+    ]
+  },
+  "5. Mouse Control": {
+    "Draw a Square (Paint)": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "mspaint\n",
+      {"delay": 1800},
+      "H:P:L:1",
+      {"delay": 200},
+      "H:M:120,0",
+      {"delay": 200},
+      "H:M:0,120",
+      {"delay": 200},
+      "H:M:-120,0",
+      {"delay": 200},
+      "H:M:0,-120",
+      {"delay": 200},
+      "H:P:L:0"
+    ],
+    "Cursor Circle Tour": [
+      "H:M:60,0",
+      {"delay": 300},
+      "H:M:40,40",
+      {"delay": 300},
+      "H:M:0,60",
+      {"delay": 300},
+      "H:M:-40,40",
+      {"delay": 300},
+      "H:M:-60,0",
+      {"delay": 300},
+      "H:M:-40,-40",
+      {"delay": 300},
+      "H:M:0,-60",
+      {"delay": 300},
+      "H:M:40,-40"
+    ],
+    "Triple Click Test": [
+      "H:C:L",
+      {"delay": 120},
+      "H:C:L",
+      {"delay": 120},
+      "H:C:L"
+    ]
+  },
+  "6. Key Holding": {
+    "Hold Shift (CAPS demo)": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      "normal ",
+      "HOLD:KEY_LEFT_SHIFT",
+      "maiusculo",
+      "RELEASE:ALL",
+      " normal de novo"
+    ],
+    "Select All + Copy": [
+      "KEY_LEFT_CTRL+a",
+      {"delay": 300},
+      "KEY_LEFT_CTRL+c"
+    ]
+  },
+  "7. Loops": {
+    "Countdown 5x": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 500},
+      "notepad\n",
+      {"delay": 1200},
+      "Repetindo linha via loop:\n",
+      "Linha automatica gerada.\n",
+      {"delay": 400},
+      {"loop": 5}
+    ],
+    "Anti-Idle Jiggle (infinite)": [
+      "H:M:12,0",
+      {"delay": 2000},
+      "H:M:-12,0",
+      {"delay": 2000},
+      {"loop": "infinite"}
+    ]
+  },
+  "8. System Flair": {
+    "God Mode Panel": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 400},
+      "explorer shell:::{ED7BA470-8E54-465E-825C-99712043E01C}\n"
+    ],
+    "On-Screen Keyboard": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 400},
+      "osk\n"
+    ],
+    "Emoji Panel": "KEY_LEFT_GUI+.",
+    "Virtual Desktop": "KEY_LEFT_GUI+KEY_TAB"
+  },
+  "Panic Reminder": [
+    "KEY_LEFT_GUI+r",
+    {"delay": 500},
+    "notepad\n",
+    {"delay": 1200},
+    "Qualquer macro pode ser abortada com UM toque no botao fisico.",
+    {"typing_delay": 80},
+    "\nO botao de panico solta todas as teclas presas instantaneamente."
+  ]
+}

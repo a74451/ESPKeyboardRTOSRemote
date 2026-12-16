@@ -1,0 +1,136 @@
+{
+  "Lock Workstation": "KEY_LEFT_GUI+l",
+  "Admin Terminal": [
+    "KEY_LEFT_GUI+x",
+    {"delay": 500},
+    "a",
+    {"delay": 1500},
+    "KEY_LEFT_ARROW",
+    {"delay": 200},
+    "KEY_ENTER"
+  ],
+  "Triage": {
+    "System Summary": "systeminfo | more\n",
+    "Uptime Since Boot": "(Get-Date) - (gcim Win32_OperatingSystem).LastBootUpTime\n",
+    "Last Unexpected Shutdowns": "Get-WinEvent -LogName System | Where-Object {$_.Id -eq 6008} | Select -First 10\n",
+    "Top CPU Processes": "Get-Process | Sort CPU -Descending | Select -First 10 Name, CPU, Id\n",
+    "Top Memory Processes": "Get-Process | Sort WS -Descending | Select -First 10 Name, @{n='MB';e={[int]($_.WS/1MB)}}, Id\n",
+    "Disk Space All Drives": "Get-PSDrive -PSProvider FileSystem | Select Name, @{n='UsedGB';e={[int]($_.Used/1GB)}}, @{n='FreeGB';e={[int]($_.Free/1GB)}}\n",
+    "Pending Reboot Check": "Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending' -EA 0\n",
+    "Reliability History": [
+      "KEY_LEFT_GUI+r",
+      {"delay": 400},
+      "perfmon /rel\n"
+    ]
+  },
+  "Network": {
+    "IP Config Full": "ipconfig /all\n",
+    "Active Adapters": "Get-NetAdapter | Where Status -eq 'Up' | Select Name, LinkSpeed, MacAddress\n",
+    "Public IP + Geo": "curl -s ipinfo.io\n",
+    "WiFi Signal Now": "netsh wlan show interfaces | findstr /c:\"SSID\" /c:\"Signal\" /c:\"Channel\"\n",
+    "Ping Gateway": [
+      "for /f \"tokens=3\" %g in ('route print ^| findstr \"\\<0.0.0.0\\>\"') do @ping -n 4 %g\n"
+    ],
+    "Trace to 8.8.8.8": "tracert -d 8.8.8.8\n",
+    "DNS Resolution Test": "Resolve-DnsName microsoft.com\n",
+    "Open Connections": "Get-NetTCPConnection | Where State -eq 'Established' | Select LocalAddress, RemoteAddress, RemotePort, OwningProcess | Sort RemotePort\n",
+    "Listening Ports + PID": "netstat -ano | findstr LISTENING\n",
+    "Who Is On LAN": "arp -a | findstr dynamic\n",
+    "Full Network Reset": [
+      "ipconfig /flushdns\n",
+      {"delay": 300},
+      "netsh winsock reset\n",
+      {"delay": 300},
+      "netsh int ip reset\n"
+    ]
+  },
+  "Users & AD": {
+    "Current Logged Users": "quser\n",
+    "Local Administrators": "net localgroup Administrators\n",
+    "Find AD User": [
+      "Get-ADUser ",
+      "USERNAME",
+      " -Properties LockedOut, PasswordLastSet, LastLogonDate | Format-List\n"
+    ],
+    "Unlock AD User": [
+      "Unlock-ADAccount ",
+      "USERNAME",
+      "\n"
+    ],
+    "List Locked Accounts": "Search-ADAccount -LockedOut | Select Name, SamAccountName\n",
+    "List Disabled Accounts": "Search-ADAccount -AccountDisabled -UsersOnly | Select Name, SamAccountName\n",
+    "Password Expiry Soon": "Search-ADAccount -AccountExpiring -TimeSpan 7 | Select Name, AccountExpirationDate\n",
+    "Group Membership": [
+      "Get-ADPrincipalGroupMembership ",
+      "USERNAME",
+      " | Select Name\n"
+    ]
+  },
+  "Services": {
+    "Running Services": "Get-Service | Where Status -eq 'Running' | Select Name, DisplayName | Sort DisplayName\n",
+    "Automatic But Stopped": "Get-Service | Where {$_.StartType -eq 'Automatic' -and $_.Status -eq 'Stopped'}\n",
+    "Restart Spooler": "Restart-Service Spooler -Force\n",
+    "Restart DNS Client": "Restart-Service Dnscache -Force\n",
+    "Flush Print Queue": [
+      "net stop spooler\n",
+      {"delay": 1000},
+      "del /Q /F %systemroot%\\System32\\spool\\PRINTERS\\*\n",
+      {"delay": 500},
+      "net start spooler\n"
+    ]
+  },
+  "Security Audit": {
+    "Failed Logons": "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 20 | Select TimeCreated, Message | Format-List\n",
+    "Defender Status": "Get-MpComputerStatus | Select AMRunningMode, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated\n",
+    "Quick Defender Scan": "Start-MpScan -ScanType QuickScan\n",
+    "Firewall Profiles": "Get-NetFirewallProfile | Select Name, Enabled\n",
+    "Recent Installed Software": "Get-WinEvent -LogName Application | Where {$_.Id -eq 11707} | Select -First 15 TimeCreated, Message | Format-List\n",
+    "Local Admin Members Audit": "Get-LocalGroupMember Administrators\n"
+  },
+  "Maintenance": {
+    "SFC + DISM Repair": [
+      "sfc /scannow\n",
+      {"delay": 500},
+      "dism /online /cleanup-image /restorehealth\n"
+    ],
+    "Check Disk (next boot)": "echo y| chkdsk C: /f /r\n",
+    "GPUpdate Force": "gpupdate /force\n",
+    "Windows Update Scan": "Get-HotFix | Sort InstalledOn -Descending | Select -First 15\n",
+    "Clear Temp Files": [
+      "del /q /f /s %temp%\\*\n",
+      {"delay": 400},
+      "del /q /f /s C:\\Windows\\Temp\\*\n"
+    ],
+    "Battery Health Report": "powercfg /batteryreport /output C:\\battery.html\n",
+    "Energy Report (60s)": "powercfg /energy /output C:\\energy.html\n"
+  },
+  "Remote": {
+    "Remote Session": [
+      "Enter-PSSession -ComputerName ",
+      "SERVER01",
+      "\n"
+    ],
+    "Remote Hostname Check": [
+      "Invoke-Command -ComputerName ",
+      "SERVER01",
+      " -ScriptBlock { hostname }\n"
+    ],
+    "Remote Reboot": [
+      "Restart-Computer -ComputerName ",
+      "SERVER01",
+      " -Force\n"
+    ],
+    "Map Network Drive": [
+      "net use Z: ",
+      "\\\\SERVER\\Share",
+      " /persistent:yes\n"
+    ],
+    "List SMB Shares": "Get-SmbShare | Select Name, Path\n",
+    "Open SMB Sessions": "Get-SmbSession | Select ClientComputerName, ClientUserName\n"
+  },
+  "God Mode Panel": [
+    "KEY_LEFT_GUI+r",
+    {"delay": 400},
+    "explorer shell:::{ED7BA470-8E54-465E-825C-99712043E01C}\n"
+  ]
+}

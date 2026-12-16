@@ -1,0 +1,85 @@
+// =============================================================
+//  PASSO 2 - Comandos de instalacao embutidos + helpers
+//  Onde colocar: no topo do ActionEngine.h (depois da
+//  typeStringLayoutSafe) ou num arquivo Clipboard.h dedicado.
+// =============================================================
+
+// --- Comandos embutidos (receita validada em Windows real) ---
+
+const char* CMD_INSTALL_PYTHON_WIN =
+  "mkdir \"%USERPROFILE%\\ESPKeyAgent\" 2>nul\n"
+  "mkdir \"%USERPROFILE%\\ESPKeyAgent\\python\" 2>nul\n"
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\"\n"
+  "curl -L -o python.zip https://www.python.org/ftp/python/3.12.7/python-3.12.7-embed-amd64.zip\n"
+  "tar -xf python.zip -C \"%USERPROFILE%\\ESPKeyAgent\\python\"\n"
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\\python\"\n"
+  "(echo python312.zip& echo .& echo import site) > python312._pth\n"
+  "curl -L -o get-pip.py https://bootstrap.pypa.io/get-pip.py\n"
+  "python.exe get-pip.py\n";
+
+const char* CMD_INSTALL_LIBS_WIN =
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\\python\"\n"
+  "python.exe -m pip install pyserial pyperclip\n";
+
+// Comando para rodar o agente (o agent.py fica em ESPKeyAgent\)
+const char* CMD_RUN_AGENT_WIN =
+  "cd /d \"%USERPROFILE%\\ESPKeyAgent\"\n"
+  "\"%USERPROFILE%\\ESPKeyAgent\\python\\python.exe\" agent.py\n";
+
+
+// --- Helper: abre um CMD novo e espera carregar ---
+// Reusa a mesma ideia do "Open Terminal" das suas macros.
+void openCmdTerminal() {
+  if (xSemaphoreTake(usbMutex, portMAX_DELAY) == pdTRUE) {
+    // Win+R
+    Keyboard.press(KEY_LEFT_GUI);
+    vTaskDelay(pdMS_TO_TICKS(30));
+    Keyboard.press('r');
+    vTaskDelay(pdMS_TO_TICKS(30));
+    Keyboard.releaseAll();
+    xSemaphoreGive(usbMutex);
+  }
+  vTaskDelay(pdMS_TO_TICKS(500)); // espera a caixa Executar abrir
+
+  // digita "cmd" e Enter (via layout-safe, embora cmd seja so letras)
+  typeStringLayoutSafe("cmd\n");
+
+  vTaskDelay(pdMS_TO_TICKS(1200)); // espera o terminal abrir de fato
+}
+
+
+// --- Acao completa: abre terminal e digita um comando embutido ---
+void runInstallCommand(const char* cmd) {
+  openCmdTerminal();
+  typeStringLayoutSafe(String(cmd));
+}
+
+// =============================================================
+//  HANDLERS - adicionar em executeLongClick() no Display.h
+//  (dentro da cadeia de "if (targetItem.content == ...)")
+// =============================================================
+/*
+  // INSTALL PYTHON (WIN)
+  if (targetItem.content == "SYSTEM_INSTALL_PYTHON") {
+    drawMessageScreen("Opening terminal...\nTyping installer.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_INSTALL_PYTHON_WIN);
+    showFeedbackAndReturn("Python cmd sent", ST77XX_GREEN, 1500);
+    return;
+  }
+
+  // INSTALL LIBS (WIN)
+  if (targetItem.content == "SYSTEM_INSTALL_LIBS") {
+    drawMessageScreen("Opening terminal...\nInstalling libs.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_INSTALL_LIBS_WIN);
+    showFeedbackAndReturn("Libs cmd sent", ST77XX_GREEN, 1500);
+    return;
+  }
+
+  // RUN AGENT (WIN)
+  if (targetItem.content == "SYSTEM_RUN_AGENT") {
+    drawMessageScreen("Opening terminal...\nStarting agent.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_RUN_AGENT_WIN);
+    showFeedbackAndReturn("Agent started", ST77XX_GREEN, 1500);
+    return;
+  }
+*/

@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESPKey Help & Documentation Center</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- FontAwesome Icons CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Prism.js for beautiful Code Highlighting -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-json.min.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    }
+  </script>
+
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    code[class*="language-"], pre[class*="language-"] {
+      font-family: 'JetBrains Mono', monospace !important;
+      font-size: 0.875rem !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Header / Navigation -->
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="text-amber-500 text-2xl"><i class="fa-solid fa-bolt"></i></span>
+        <span class="font-bold text-lg tracking-tight">ESPKey Documentation</span>
+      </div>
+      <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300 font-medium">
+        <a href="#quick-start" class="hover:text-amber-500 transition-colors">Quick Start</a>
+        <a href="#syntax" class="hover:text-amber-500 transition-colors">Syntax</a>
+        <a href="#macros" class="hover:text-amber-500 transition-colors">Macro Examples</a>
+        <a href="#mouse-control" class="hover:text-amber-500 transition-colors">Mouse & Core</a>
+        <a href="#reference" class="hover:text-amber-500 transition-colors">Key Reference</a>
+      </nav>
+      <div>
+        <span class="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded-full border border-slate-700 font-semibold uppercase tracking-wider">v2.3 Stable</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 flex flex-col md:flex-row gap-8">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="w-full md:w-64 shrink-0 flex flex-col gap-2 h-fit md:sticky md:top-24">
+      <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 mb-2">Sections</h3>
+      <a href="#quick-start" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-circle-play text-slate-500"></i> Quick Start Guide</a>
+      <a href="#connection-modes" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-wifi text-slate-500"></i> Connection Modes</a>
+      <a href="#syntax" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-code text-slate-500"></i> Macro Syntax Rules</a>
+      <a href="#macros" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-square-plus text-slate-500"></i> Detailed Macros</a>
+      <a href="#mouse-control" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-mouse text-slate-500"></i> Mouse & Advanced Core</a>
+      <a href="#reference" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-keyboard text-slate-500"></i> Key Reference Table</a>
+      <a href="#security" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-lock text-slate-500"></i> Security & PIN</a>
+      <a href="#troubleshooting" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 transition-colors"><i class="fa-solid fa-circle-exclamation text-slate-500"></i> Troubleshooting</a>
+    </aside>
+
+    <!-- Documentation Content -->
+    <div class="flex-1 space-y-12 min-w-0">
+      
+      <!-- Welcome / Hero Section -->
+      <section class="space-y-4">
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white">ESPKey Hardware Emulator Help Center</h1>
+        <p class="text-slate-400 leading-relaxed text-base">
+          Welcome to the official documentation for the ESPKey USB HID Injector. ESPKey mimics native human keyboard and mouse inputs, allowing sysadmins, security researchers, and developers to deploy configurations and diagnostic sequences.
+        </p>
+        <div class="p-4 bg-amber-500/10 border border-amber-500/20 text-amber-200 text-sm rounded-xl flex items-start gap-3">
+          <i class="fa-solid fa-triangle-exclamation text-lg mt-0.5"></i>
+          <div>
+            <strong>Legal Warning:</strong> This device must be used strictly for authorized system administration, educational studies, or security auditing. Ensure you have explicit permission before deploying automated payloads on any machine.
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Quick Start -->
+      <section id="quick-start" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-circle-play text-amber-500 mr-2"></i>Quick Start Guide</h2>
+        <p class="text-slate-400">Follow these basic steps to get up and running with your ESPKey hardware dongle:</p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+          <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
+            <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center font-bold text-amber-500">1</div>
+            <h4 class="font-bold text-white">Connect Hardware</h4>
+            <p class="text-xs text-slate-400">Plug the ESPKey OTG USB male connector directly into the target machine's USB port. The device will be recognized immediately as a standard generic keyboard and mouse.</p>
+          </div>
+          <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
+            <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center font-bold text-amber-500">2</div>
+            <h4 class="font-bold text-white">Choose Radio Mode</h4>
+            <p class="text-xs text-slate-400">Use the physical button on the device (or the System Config menu on the screen) to toggle between **Wi-Fi Web Panel** or **Web Bluetooth (BLE) Controller** modes.</p>
+          </div>
+          <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
+            <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center font-bold text-amber-500">3</div>
+            <h4 class="font-bold text-white">Run & Edit Macros</h4>
+            <p class="text-xs text-slate-400">Connect to the matching control application, manage your directory structure using the Drag-and-Drop tree editor, and click any button to trigger the execution.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section: Connection Modes -->
+      <section id="connection-modes" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-wifi text-amber-500 mr-2"></i>Connection Modes</h2>
+        <p class="text-slate-400">The device operates in one of two connection states to coordinate radio usage:</p>
+        
+        <div class="space-y-4 mt-4">
+          <div class="bg-slate-950/40 p-5 rounded-xl border border-slate-800 flex flex-col md:flex-row gap-4 items-start">
+            <div class="bg-blue-500/10 p-3 rounded-xl border border-blue-500/20 text-blue-400 text-xl"><i class="fa-solid fa-globe"></i></div>
+            <div class="space-y-1">
+              <h4 class="font-bold text-white">Wi-Fi Access Point Mode (Captive Portal)</h4>
+              <p class="text-sm text-slate-400">Connecting to the AP `ESPKey_XXXX` (Password: `12345678`) redirects your browser to the local administrative panel. This mode is excellent for managing files, importing backups, and organizing macros graphically.</p>
+            </div>
+          </div>
+          <div class="bg-slate-950/40 p-5 rounded-xl border border-slate-800 flex flex-col md:flex-row gap-4 items-start">
+            <div class="bg-indigo-500/10 p-3 rounded-xl border border-indigo-500/20 text-indigo-400 text-xl"><i class="fa-brands fa-bluetooth-b"></i></div>
+            <div class="space-y-1">
+              <h4 class="font-bold text-white">Web Bluetooth (BLE) Controller Mode</h4>
+              <p class="text-sm text-slate-400">This mode deactivates the Wi-Fi stack, reducing current draw and RF noise. Use standard Web-BLE clients in Google Chrome to send direct keyboard characters, execute virtual trackpad gestures, or trigger macro routines.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Syntax Rules -->
+      <section id="syntax" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-code text-amber-500 mr-2"></i>Macro Syntax Rules</h2>
+        <p class="text-slate-400">The automation engine parses flat JSON arrays. Inside arrays, you can specify text payloads, key combinations, relative mouse commands, delays, and repeat loops.</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+          <!-- Rule 1 -->
+          <div class="bg-slate-950/30 p-4 rounded-xl border border-slate-800 space-y-2">
+            <h4 class="font-bold text-sm text-white flex items-center gap-2"><span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span> Simultaneous Keys</h4>
+            <p class="text-xs text-slate-400">Use the plus sign (`+`) to join modifier keys. Up to 6 keys can be held down together and are automatically released in reverse order.</p>
+            <div class="p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">"KEY_LEFT_CTRL+KEY_LEFT_ALT+t"</div>
+          </div>
+          <!-- Rule 2 -->
+          <div class="bg-slate-950/30 p-4 rounded-xl border border-slate-800 space-y-2">
+            <h4 class="font-bold text-sm text-white flex items-center gap-2"><span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span> Standard Delays</h4>
+            <p class="text-xs text-slate-400">Use the key-value object `{"delay": MS}` to specify wait periods in milliseconds. Delays are critical for waiting for application windows to load.</p>
+            <div class="p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">{"delay": 500} <span class="text-slate-500">// Pauses for 0.5 seconds</span></div>
+          </div>
+          <!-- Rule 3 -->
+          <div class="bg-slate-950/30 p-4 rounded-xl border border-slate-800 space-y-2">
+            <h4 class="font-bold text-sm text-white flex items-center gap-2"><span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span> Loop Iterations</h4>
+            <p class="text-xs text-slate-400">Configure loops by placing a `{"loop": Count}` object. The loop parameter can be defined as a specific integer or set to `"infinite"`.</p>
+            <div class="p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">{"loop": 10} <span class="text-slate-500">// Repeats sequence 10 times</span></div>
+          </div>
+          <!-- Rule 4 (NEW) -->
+          <div class="bg-slate-950/30 p-4 rounded-xl border border-slate-800 space-y-2">
+            <h4 class="font-bold text-sm text-white flex items-center gap-2"><span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span> Randomized Delays <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono">NEW</span></h4>
+            <p class="text-xs text-slate-400">To prevent automated pattern detection (anti-bot / anti-cheat), use `{"delay_random": [min, max]}`. The system pauses for a random interval within the limits.</p>
+            <div class="p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">{"delay_random": [1000, 3000]} <span class="text-slate-500">// 1 to 3 sec</span></div>
+          </div>
+          <!-- Rule 5 (NEW) -->
+          <div class="bg-slate-950/30 p-4 rounded-xl border border-slate-800 space-y-2 md:col-span-2">
+            <h4 class="font-bold text-sm text-white flex items-center gap-2"><span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span> Physical Key Holding & Releasing <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono">NEW</span></h4>
+            <p class="text-xs text-slate-400">Emulate physical key retention. `"HOLD:KEY_W"` holds down the W key indefinitely, while `"RELEASE:KEY_W"` releases it. Use `"RELEASE:ALL"` to release all active keys.</p>
+            <div class="flex gap-2">
+              <div class="flex-1 p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">"HOLD:KEY_LEFT_SHIFT"</div>
+              <div class="flex-1 p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">"RELEASE:ALL"</div>
+            </div>
+          </div>
+          <!-- Rule 6 (NEW) -->
+          <div class="bg-slate-950/30 p-4 rounded-xl border border-slate-800 space-y-2">
+            <h4 class="font-bold text-sm text-white flex items-center gap-2"><span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span> Dynamic Typing Delay <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono">NEW</span></h4>
+            <p class="text-xs text-slate-400">Temporarily overrides the global keyboard typing speed (delay between characters) inside a single macro. Excellent for waiting on laggy command line terminals or slow virtual machines.</p>
+            <div class="p-2.5 bg-slate-950 rounded-lg font-mono text-xs border border-slate-800 text-amber-200">{"typing_delay": 15} <span class="text-slate-500">// Sets 15ms delay between characters</span></div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Detailed Macro Examples -->
+      <section id="macros" class="scroll-mt-24 space-y-6">
+        <div class="space-y-2">
+          <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-square-plus text-amber-500 mr-2"></i>Detailed Macro Examples</h2>
+          <p class="text-slate-400">These fully compatible, production-ready schemas can be imported directly into your device settings.</p>
+        </div>
+
+        <!-- Example 1: Universal Login Bypass -->
+        <div class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <div class="bg-slate-900 px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+            <span class="font-bold text-sm text-white"><i class="fa-brands fa-windows text-blue-400 mr-2"></i>Universal Login with Layout Bypass</span>
+            <span class="text-xs text-slate-500 font-mono">login_bypass.json</span>
+          </div>
+          <div class="p-5 space-y-4">
+            <p class="text-sm text-slate-400">
+              Uses the layout-independent Alt-code sequence to type the **`@`** (Alt+64) and **`&`** (Alt+38) characters. This ensures the credentials entry succeeds even if the target machine uses an ABNT2, Spanish, or French layout.
+            </p>
+            <pre class="rounded-lg !my-0"><code class="language-json">[
+  "Teste",
+  "ALT:64",
+  "empresa.com",
+  {"delay": 150},
+  "KEY_TAB",
+  {"delay": 150},
+  "Pass",
+  "ALT:38",
+  "word",
+  {"delay": 150},
+  "KEY_ENTER"
+]</code></pre>
+            <h5 class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-4">Syntax logic:</h5>
+            <ul class="text-xs text-slate-400 list-disc list-inside space-y-1">
+              <li>Types the standard alphabetical username prefix.</li>
+              <li>Calls **`ALT:64`** to inject `@` via hardware Numpad emulation, avoiding mapping conflicts.</li>
+              <li>Presses `KEY_TAB` to move to the password field, inputting special symbols through **`ALT:38`** (`&`).</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Example 2 -->
+        <div class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <div class="bg-slate-900 px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+            <span class="font-bold text-sm text-white"><i class="fa-solid fa-terminal text-blue-400 mr-2"></i>Administrative PowerShell Audit</span>
+            <span class="text-xs text-slate-500 font-mono">powershell_audit.json</span>
+          </div>
+          <div class="p-5 space-y-4">
+            <p class="text-sm text-slate-400">
+              Launches an elevated PowerShell administrative frame, bypasses the Windows User Account Control (UAC) prompt using directional arrows, and prints local network adapter tables along with Active Directory locked accounts.
+            </p>
+            <pre class="rounded-lg !my-0"><code class="language-json">[
+  "KEY_LEFT_GUI+r",
+  {"delay": 300},
+  "powershell -Command Start-Process powershell -Verb RunAs\n",
+  {"delay": 2000},
+  "KEY_LEFT_ARROW",
+  "KEY_ENTER",
+  {"delay": 1500},
+  "Get-NetAdapter | Format-Table -AutoSize\n",
+  {"delay": 200},
+  "Search-ADAccount -LockedOut | Select-Object Name, SamAccountName\n"
+]</code></pre>
+            <h5 class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-4">Syntax logic:</h5>
+            <ul class="text-xs text-slate-400 list-disc list-inside space-y-1">
+              <li>Triggers the Run dialog, calling an elevated Verb instance of PowerShell.</li>
+              <li>Waits `2.0` seconds for the Windows UAC security overlay to load, shifting focus with `KEY_LEFT_ARROW` to authorize elevation.</li>
+              <li>Injects diagnostic cmdlets directly after the administrative shell is mounted.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Example 3 -->
+        <div class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <div class="bg-slate-900 px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+            <span class="font-bold text-sm text-white"><i class="fa-solid fa-shield-halved text-amber-500 mr-2"></i>Undetected Humanized Anti-Idle (Anti-AFK)</span>
+            <span class="text-xs text-slate-500 font-mono">human_jiggler.json</span>
+          </div>
+          <div class="p-5 space-y-4">
+            <p class="text-sm text-slate-400">
+              Simulates a natural operator presence. Uses small horizontal mouse jiggles combined with arbitrary taps on safe keys (Shift and Control) and randomized delays to prevent heuristic automated detection software from flagging idle states.
+            </p>
+            <pre class="rounded-lg !my-0"><code class="language-json">[
+  "H:M:15,0",
+  {"delay_random": [800, 2200]},
+  "KEY_LEFT_SHIFT",
+  {"delay_random": [500, 1500]},
+  "H:M:-15,0",
+  {"delay_random": [2000, 5000]},
+  "KEY_LEFT_CTRL",
+  {"delay_random": [6000, 12000]},
+  {"loop": "infinite"}
+]</code></pre>
+            <h5 class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-4">Syntax logic:</h5>
+            <ul class="text-xs text-slate-400 list-disc list-inside space-y-1">
+              <li>Displaces the cursor relative to its position by 15 pixels.</li>
+              <li>Emulates standard delays that fluctuate on every iteration (between `0.8` and `2.2` seconds).</li>
+              <li>Injects modifier taps and holds them across variable periods, looping infinitely until aborted by the hardware panic button.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Example 4 -->
+        <div class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <div class="bg-slate-900 px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+            <span class="font-bold text-sm text-white"><i class="fa-solid fa-cubes text-emerald-500 mr-2"></i>Minecraft Automation (Mine & Run Loop)</span>
+            <span class="text-xs text-slate-500 font-mono">minecraft_auto_mine.json</span>
+          </div>
+          <div class="p-5 space-y-4">
+            <p class="text-sm text-slate-400">
+              A highly robust gaming automation. It presses `t` to open the chat bar, runs a command, holds down the movement and mine buttons, and uses **randomized delays** to emulate natural gaming profiles.
+            </p>
+            <pre class="rounded-lg !my-0"><code class="language-json">[
+  "t",
+  {"delay": 200},
+  "/gamerule keepInventory true\n",
+  {"delay_random": [500, 1000]},
+  "HOLD:KEY_W",
+  "H:P:L:1",
+  {"delay_random": [4000, 8000]},
+  "H:P:L:0",
+  "RELEASE:ALL"
+]</code></pre>
+            <h5 class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-4">Execution description:</h5>
+            <ul class="text-xs text-slate-400 list-disc list-inside space-y-1">
+              <li>Presses `"t"` and pauses `200ms` for the console UI overlay thread to register.</li>
+              <li>Injects the `/gamerule` configuration command and presses Enter (`\n`).</li>
+              <li>Pauses for a random period between `500ms` and `1000ms`.</li>
+              <li>Calls `"HOLD:KEY_W"` to start walking forward while `"H:P:L:1"` presses and holds the left-click action.</li>
+              <li>Holds the actions for a highly variable delay between `4.0` and `8.0` seconds to simulate manual control before releasing.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Example 5 -->
+        <div class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <div class="bg-slate-900 px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+            <span class="font-bold text-sm text-white"><i class="fa-solid fa-hammer text-emerald-500 mr-2"></i>Minecraft Auto Bridge Builder</span>
+            <span class="text-xs text-slate-500 font-mono">minecraft_bridge.json</span>
+          </div>
+          <div class="p-5 space-y-4">
+            <p class="text-sm text-slate-400">
+              Automates the placement of blocks under the character while backing up. It locks the crouch key (`Shift`), walks backward (`S`), and holds down the right mouse click to place blocks continuously.
+            </p>
+            <pre class="rounded-lg !my-0"><code class="language-json">[
+  "HOLD:KEY_LEFT_SHIFT",
+  {"delay": 150},
+  "HOLD:KEY_S",
+  "H:P:R:1",
+  {"delay": 3500},
+  "H:P:R:0",
+  "RELEASE:ALL"
+]</code></pre>
+            <h5 class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-4">Execution description:</h5>
+            <ul class="text-xs text-slate-400 list-disc list-inside space-y-1">
+              <li>Triggers `"HOLD:KEY_LEFT_SHIFT"` to crouch, preventing the player from falling off the block edges.</li>
+              <li>Initiates backward movement by holding `S` and immediately starts placing blocks by holding right click (`H:P:R:1`).</li>
+              <li>Executes the bridge building continuously for `3.5` seconds.</li>
+              <li>Safely releases the mouse click and calls `"RELEASE:ALL"` to stop all actions and clear any stuck key states.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Mouse & Advanced Core Control -->
+      <section id="mouse-control" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-mouse text-amber-500 mr-2"></i>Mouse & Advanced Core Control</h2>
+        <p class="text-slate-400">The emulator engine can trigger raw physical mouse signals alongside standard keyboard keypresses and core interpreter directives:</p>
+        
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm border-collapse border border-slate-800 rounded-lg overflow-hidden">
+            <thead class="bg-slate-950 font-bold border-b border-slate-800">
+              <tr>
+                <th class="p-3 text-slate-300">Command Prefix</th>
+                <th class="p-3 text-slate-300">Action Type</th>
+                <th class="p-3 text-slate-300">Parameters / Details</th>
+                <th class="p-3 text-slate-300">Syntax Example</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 bg-slate-950/20">
+              <tr>
+                <td class="p-3 font-mono text-amber-400">H:M:X,Y</td>
+                <td class="p-3 text-slate-300">Relative Movement</td>
+                <td class="p-3 text-slate-400">X and Y pixel displacements (-127 to 127)</td>
+                <td class="p-3 font-mono text-slate-400">"H:M:100,-40"</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono text-amber-400">H:C:B</td>
+                <td class="p-3 text-slate-300">Mouse Button Click</td>
+                <td class="p-3 text-slate-400">Click a specific button (L = Left, R = Right)</td>
+                <td class="p-3 font-mono text-slate-400">"H:C:L"</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono text-amber-400">H:P:B:S</td>
+                <td class="p-3 text-slate-300">Press & Hold Button</td>
+                <td class="p-3 text-slate-400">Button (L, R) and State (1 = Pressed, 0 = Released)</td>
+                <td class="p-3 font-mono text-slate-400">"H:P:L:1"</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono text-amber-400">H:S:V</td>
+                <td class="p-3 text-slate-300">Scroll Wheel</td>
+                <td class="p-3 text-slate-400">Wheel direction offset (-127 to 127)</td>
+                <td class="p-3 font-mono text-slate-400">"H:S:-3"</td>
+              </tr>
+              <tr class="bg-blue-500/5">
+                <td class="p-3 font-mono text-blue-400">{"typing_delay": MS}</td>
+                <td class="p-3 text-slate-300">Dynamic Typing Speed <span class="text-[9px] bg-blue-500/20 text-blue-400 px-1 py-0.5 rounded font-mono ml-1">NEW</span></td>
+                <td class="p-3 text-slate-400">Changes the delay between typed characters locally for this macro</td>
+                <td class="p-3 font-mono text-slate-400">{"typing_delay": 12}</td>
+              </tr>
+              <!-- NEW SYSTEM COMMANDS -->
+              <tr class="bg-amber-500/5">
+                <td class="p-3 font-mono text-amber-400">ALT:CODE</td>
+                <td class="p-3 text-slate-300">Universal Alt Code <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1 py-0.5 rounded font-mono ml-1">NEW</span></td>
+                <td class="p-3 text-slate-400">Injects characters using Windows Numpad Alt Codes</td>
+                <td class="p-3 font-mono text-slate-400">"ALT:64" <span class="text-[10px] text-slate-500">(Outputs @)</span></td>
+              </tr>
+              <tr class="bg-blue-500/5">
+                <td class="p-3 font-mono text-blue-400">HOLD / RELEASE</td>
+                <td class="p-3 text-slate-300">Physical Key Holding <span class="text-[9px] bg-blue-500/20 text-blue-400 px-1 py-0.5 rounded font-mono ml-1">NEW</span></td>
+                <td class="p-3 text-slate-400">Holds down a physical key until explicitly released</td>
+                <td class="p-3 font-mono text-slate-400">"HOLD:KEY_W"</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Key Reference Table -->
+      <section id="reference" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-keyboard text-amber-500 mr-2"></i>Key Reference Table</h2>
+        <p class="text-slate-400">Below are the custom USB HID key tokens supported by the macro interpreter:</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+            <h4 class="font-bold text-xs text-slate-400 uppercase tracking-wider mb-2">Modifier Keys</h4>
+            <ul class="text-xs font-mono space-y-1 text-amber-200">
+              <li>KEY_LEFT_CTRL</li>
+              <li>KEY_LEFT_SHIFT</li>
+              <li>KEY_LEFT_ALT</li>
+              <li>KEY_LEFT_GUI</li>
+              <li>KEY_RIGHT_CTRL</li>
+              <li>KEY_RIGHT_SHIFT</li>
+              <li>KEY_RIGHT_ALT</li>
+              <li>KEY_RIGHT_GUI</li>
+            </ul>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+            <h4 class="font-bold text-xs text-slate-400 uppercase tracking-wider mb-2">Navigation Keys</h4>
+            <ul class="text-xs font-mono space-y-1 text-amber-200">
+              <li>KEY_LEFT_ARROW</li>
+              <li>KEY_RIGHT_ARROW</li>
+              <li>KEY_UP_ARROW</li>
+              <li>KEY_DOWN_ARROW</li>
+              <li>KEY_RETURN</li>
+              <li>KEY_ESC</li>
+              <li>KEY_BACKSPACE</li>
+              <li>KEY_TAB</li>
+            </ul>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+            <h4 class="font-bold text-xs text-slate-400 uppercase tracking-wider mb-2">Utilities / Function</h4>
+            <ul class="text-xs font-mono space-y-1 text-amber-200">
+              <li>KEY_INSERT</li>
+              <li>KEY_DELETE</li>
+              <li>KEY_PAGE_UP</li>
+              <li>KEY_PAGE_DOWN</li>
+              <li>KEY_HOME</li>
+              <li>KEY_END</li>
+              <li>KEY_CAPS_LOCK</li>
+              <li>KEY_F1 <span class="text-[9px] text-slate-500">to</span> KEY_F12</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Security & PIN -->
+      <section id="security" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-lock text-amber-500 mr-2"></i>Security & PIN Protection</h2>
+        <p class="text-slate-400">The device is secured by a 4-digit PIN entered entirely with the single physical button. Understanding the button gestures is essential, since there is no keypad.</p>
+
+        <div class="p-4 bg-amber-500/10 border border-amber-500/20 text-amber-200 text-sm rounded-xl flex items-start gap-3">
+          <i class="fa-solid fa-triangle-exclamation text-lg mt-0.5"></i>
+          <div>
+            <strong>Default PIN is <span class="font-mono">1234</span>.</strong> Enabling protection without changing it first offers no real security — change your PIN under System Config → Security → Change PIN.
+          </div>
+        </div>
+
+        <h3 class="text-lg font-bold text-white mt-6">Entering the PIN (One-Button Gestures)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
+            <div class="text-amber-500 text-xl"><i class="fa-solid fa-hand-pointer"></i></div>
+            <h4 class="font-bold text-white">Short Click</h4>
+            <p class="text-xs text-slate-400">Increments the active digit by one (rolls over from 9 back to 0).</p>
+          </div>
+          <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
+            <div class="text-amber-500 text-xl"><i class="fa-solid fa-check"></i></div>
+            <h4 class="font-bold text-white">Short Hold + Release</h4>
+            <p class="text-xs text-slate-400">Confirms the current digit and moves the cursor to the next one.</p>
+          </div>
+          <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
+            <div class="text-amber-500 text-xl"><i class="fa-solid fa-delete-left"></i></div>
+            <h4 class="font-bold text-white">Long Hold</h4>
+            <p class="text-xs text-slate-400">Deletes the previous digit and steps back. The on-screen hint changes to <span class="font-mono">Release:OK Hold:Del</span> while holding.</p>
+          </div>
+        </div>
+        <p class="text-slate-400 text-sm">Digits stay visible on screen as you enter them, so you can verify the code before confirming. For that reason, setting a new PIN does not ask you to type it twice.</p>
+
+        <h3 class="text-lg font-bold text-white mt-6">Cancelling &amp; Avoiding Lockout</h3>
+        <p class="text-slate-400 text-sm">On the "Set New PIN", "Confirm PIN" and "Unlock Security Area" screens, a long hold while the cursor is on the first digit <strong>cancels</strong> the operation without saving anything. The boot lock screen is the only one that cannot be cancelled — there a long hold simply restarts the entry.</p>
+
+        <h3 class="text-lg font-bold text-white mt-6">Wrong-Attempt Lockout</h3>
+        <p class="text-slate-400 text-sm">After the 3rd consecutive wrong PIN, the device imposes an escalating cooldown (3s, then 6s, 9s… capped at 30s) shown as a countdown. A correct unlock resets the counter.</p>
+
+        <div class="bg-slate-950/40 p-5 rounded-xl border border-red-500/30 flex flex-col md:flex-row gap-4 items-start mt-4">
+          <div class="bg-red-500/10 p-3 rounded-xl border border-red-500/20 text-red-400 text-xl"><i class="fa-solid fa-trash-can"></i></div>
+          <div class="space-y-1">
+            <h4 class="font-bold text-white">Forgot Your PIN? (Destructive Recovery)</h4>
+            <p class="text-sm text-slate-400">Enter a wrong PIN to reveal the recovery screen, then <strong>hold the button for 5 seconds</strong>. This disables the PIN and resets it to <span class="font-mono">1234</span>, but it also <strong class="text-red-300">permanently erases all your macros</strong> (<span class="font-mono">config.json</span> is deleted). Screen rotation is preserved. Back up your configuration via the web panel before relying on this.</p>
+          </div>
+        </div>
+
+        <h3 class="text-lg font-bold text-white mt-6">The Security Folder</h3>
+        <p class="text-slate-400 text-sm">When PIN protection is on, opening the <strong>Security</strong> folder prompts for the PIN every time — even right after unlocking at boot — protecting your settings if the device is found already unlocked. With protection off, the folder opens directly.</p>
+      </section>
+
+      <hr class="border-slate-800">
+
+      <!-- Section: Troubleshooting -->
+      <section id="troubleshooting" class="scroll-mt-24 space-y-4">
+        <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-circle-exclamation text-amber-500 mr-2"></i>Troubleshooting & FAQ</h2>
+        <div class="space-y-4">
+          <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group" open>
+            <summary class="font-bold text-sm text-white cursor-pointer select-none outline-none flex items-center justify-between">
+              <span>Why is my keyboard typing incorrect characters on the target?</span>
+              <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
+            </summary>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              ESPKey emulates standard USB keystrokes using raw keycode mappings. If your target computer is set to a non-English keyboard layout (such as ABNT2 or Spanish), the generated characters may conflict. To bypass this for email addresses or complex symbols, **use the new Alt Code utility (`"ALT:64"` or `"ALT:38"`)** to inject the standard ASCII tokens directly via Numpad hardware emulation.
+            </p>
+          </details>
+          <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
+            <summary class="font-bold text-sm text-white cursor-pointer select-none outline-none flex items-center justify-between">
+              <span>How do I enable the ultra-fast boot?</span>
+              <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
+            </summary>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              By default, visual boot diagnostics are set to **`OFF`**, allowing the device to initialize and enter the menu in less than 1 second. If you need to debug the SD Card or BLE connection, navigate to **System Config -> Diagnostics** and toggle it to **`[ON]`**.
+            </p>
+          </details>
+          <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
+            <summary class="font-bold text-sm text-white cursor-pointer select-none outline-none flex items-center justify-between">
+              <span>How does the panic button work?</span>
+              <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
+            </summary>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              If an automated macro goes out of control or is stuck in an infinite loop, **press the physical button on your ESPKey hardware once**. This immediately stops the execution task (`macroTask`), releases all held keys (including `"HOLD"` retention states), and restores the display to the main menu.
+            </p>
+          </details>
+          <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
+            <summary class="font-bold text-sm text-white cursor-pointer select-none outline-none flex items-center justify-between">
+              <span>I'm locked out — what happens to my macros if I recover?</span>
+              <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
+            </summary>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              The 5-second Forgot-PIN recovery is destructive: it resets the PIN to <span class="font-mono">1234</span> <strong>and deletes every macro</strong> (the whole <span class="font-mono">config.json</span>). This is intentional, since macros may store plaintext credentials. Always keep a backup of your configuration through the Wi-Fi panel so you can re-import it after a recovery.
+            </p>
+          </details>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800 bg-slate-950 py-8 mt-16 text-center text-xs text-slate-500">
+    <div class="max-w-6xl mx-auto px-4 space-y-2">
+      <p>ESPKey Utility Core Interface © 2026. Distributed under MIT License Guidelines.</p>
+      <p>Built with Tailwind CSS, FontAwesome, and Prism.js.</p>
+    </div>
+  </footer>
+
+</body>
+</html>

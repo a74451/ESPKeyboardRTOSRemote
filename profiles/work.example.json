@@ -1,0 +1,287 @@
+{
+  "Lock Screen": "KEY_LEFT_GUI+l",
+  "Login": {
+    "Portal Login": [
+      "usuario@empresa.com",
+      {"delay": 150},
+      "KEY_TAB",
+      {"delay": 150},
+      "SUA_SENHA_AQUI",
+      {"delay": 150},
+      "KEY_ENTER"
+    ],
+    "Portal Pass": "SUA_SENHA_AQUI"
+  },
+  "Loops": {
+    "Anti-Idle Jiggler": [
+      "H:M:10,0",
+      {
+        "delay": 2000
+      },
+      "H:M:-10,0",
+      {
+        "delay": 2000
+      },
+      {
+        "loop": "infinite"
+      }
+    ],
+    "Audit 5 Times": [
+      "query user",
+      {
+        "delay": 5000
+      },
+      {
+        "loop": 5
+      }
+    ]
+  },
+  "Windows Core": {
+    "Open Terminal Admin": [
+      "KEY_LEFT_GUI+x",
+      {
+        "delay": 500
+      },
+      "a",
+      {
+        "delay": 1500
+      },
+      "KEY_LEFT_ALT+y"
+    ],
+    "GPUpdate Force": "gpupdate /force\n",
+    "System Diagnostics": "sfc /scannow\ndism /online /cleanup-image /restorehealth\n",
+    "System Information": "systeminfo\n",
+    "Windows Updates": "Get-HotFix\n",
+    "System Uptime": "(Get-Date) - (gcim Win32_OperatingSystem).LastBootUpTime\n",
+    "Last Reboot Events": "Get-WinEvent -LogName System | Where-Object {$_.Id -eq 1074} | Select -First 20\n"
+  },
+  "IP and DHCP": {
+    "Flush DNS Cache": "ipconfig /flushdns\n",
+    "Register DNS": "ipconfig /registerdns\n",
+    "Release & Renew DHCP": "ipconfig /release\nipconfig /renew\n",
+    "Show Adapter Details": "ipconfig /all\n",
+    "Network Adapters": "Get-NetAdapter\n",
+    "Show DHCP Scope": "Get-DhcpServerv4Scope\n",
+    "Show DHCP Leases": "Get-DhcpServerv4Lease -ScopeId 192.168.1.0\n",
+    "Show DHCP Statistics": "Get-DhcpServerv4Statistics\n",
+    "Subnet Ping Sweep": "for /L %i in (1,1,255) do @ping -n 1 -w 100 192.168.1.%i | find \"Reply\"\n"
+  },
+  "Network Diagnostics": {
+    "Ping Gateway": "ping -t 192.168.1.1\n",
+    "Trace Route": "tracert 8.8.8.8\n",
+    "Path Ping": "pathping 8.8.8.8\n",
+    "TCP Port Test (Telnet)": "powershell tnc google.com -port 443\n",
+    "Lookup Host": "nslookup hostname\n",
+    "Lookup MX Records": "nslookup -type=mx domain.com\n",
+    "Lookup Name Server": "nslookup -type=ns domain.com\n",
+    "DNS Resolution Test": "Resolve-DnsName domain.com\n",
+    "Clear DNS Server Cache": "Clear-DnsServerCache -Force\n"
+  },
+  "WiFi Recovery": {
+    "List WiFi Profiles": "netsh wlan show profiles\n",
+    "Reveal Single WiFi PW": "netsh wlan show profile name=\"SSID_HERE\" key=clear\n",
+    "Extract ALL Saved PWs": "for /f \"skip=9 tokens=1,2 delims=:\" %i in ('netsh wlan show profiles') do @if \"%j\" NEQ \"\" (echo SSID: %j & netsh wlan show profiles name=\"%j\" key=clear | findstr /c:\"Key Content\" /c:\"Conteúdo da Chave\")\n"
+  },
+  "Sysadmin Gems": {
+    "Reset Network Stack": "netsh int ip reset\nnetsh winsock reset\nipconfig /flushdns\n",
+    "Show Listening EXEs": "netstat -abf\n",
+    "Display Routing Table": "route print\n",
+    "Show ARP Cache": "arp -a\n",
+    "Display Connections": "netstat -ano\n",
+    "Find AD PW Policy": "net accounts /domain\n",
+    "Check Domain Controller": "nltest /sc_query:your_domain.local\n",
+    "Test MTU Fragmentation": "ping -f -l 1472 8.8.8.8\n"
+  },
+  "Active Directory": {
+    "AD Users Computers Console": [
+      "KEY_LEFT_GUI+r",
+      {
+        "delay": 500
+      },
+      "dsa.msc",
+      "KEY_ENTER"
+    ],
+    "Group Policy Console": [
+      "KEY_LEFT_GUI+r",
+      {
+        "delay": 500
+      },
+      "gpmc.msc",
+      "KEY_ENTER"
+    ],
+    "DHCP Console": [
+      "KEY_LEFT_GUI+r",
+      {
+        "delay": 500
+      },
+      "dhcpmgmt.msc",
+      "KEY_ENTER"
+    ],
+    "DNS Console": [
+      "KEY_LEFT_GUI+r",
+      {
+        "delay": 500
+      },
+      "dnsmgmt.msc",
+      "KEY_ENTER"
+    ],
+    "Find User": "Get-ADUser username -Properties *\n",
+    "Find Computer": "Get-ADComputer computername -Properties *\n",
+    "List Disabled Users": "Search-ADAccount -AccountDisabled -UsersOnly\n",
+    "List Locked Accounts": "Search-ADAccount -LockedOut\n",
+    "Unlock User": "Unlock-ADAccount username\n",
+    "Password Expiration": "Get-ADUser username -Properties PasswordLastSet\n",
+    "Group Membership": "Get-ADPrincipalGroupMembership username\n"
+  },
+  "PowerShell Tools": {
+    "Running Services": "Get-Service | Where-Object {$_.Status -eq 'Running'}\n",
+    "Stopped Services": "Get-Service | Where-Object {$_.Status -eq 'Stopped'}\n",
+    "Top Processes CPU": "Get-Process | Sort CPU -Descending | Select -First 10\n",
+    "Open TCP Connections": "Get-NetTCPConnection\n",
+    "Firewall Rules": "Get-NetFirewallRule\n",
+    "Installed Software": "Get-WmiObject Win32_Product | Select Name, Version\n"
+  },
+  "Security Audit": {
+    "Current Logged Users": "query user\n",
+    "Local Administrators": "net localgroup Administrators\n",
+    "Active Sessions": "quser\n",
+    "Firewall Status": "netsh advfirewall show allprofiles\n",
+    "Defender Status": "Get-MpComputerStatus\n",
+    "Recent Security Events": "Get-EventLog Security -Newest 20\n"
+  },
+  "Remote & File Shares": {
+    "Remote PowerShell": "Enter-PSSession -ComputerName SERVER01\n",
+    "Remote Command Block": "Invoke-Command -ComputerName SERVER01 -ScriptBlock { hostname }\n",
+    "Remote Restart Force": "Restart-Computer SERVER01 -Force\n",
+    "Remote Shutdown Force": "Stop-Computer SERVER01 -Force\n",
+    "List SMB Shares": "Get-SmbShare\n",
+    "Open SMB Sessions": "Get-SmbSession\n",
+    "Open SMB Files": "Get-SmbOpenFile\n",
+    "Map Network Drive": "net use Z: \\\\SERVER\\Share\n"
+  },
+  "Logs & Troubleshooting": {
+    "Disk Usage": "Get-PSDrive -PSProvider FileSystem\n",
+    "System Errors": "Get-WinEvent -LogName System -MaxEvents 50 | Where-Object {$_.LevelDisplayName -eq 'Error'}\n",
+    "Application Errors": "Get-WinEvent -LogName Application -MaxEvents 50 | Where-Object {$_.LevelDisplayName -eq 'Error'}\n",
+    "Failed Logons (Event 4625)": "Get-WinEvent -LogName Security | Where-Object {$_.Id -eq 4625} | Select -First 20\n"
+  },
+  "Linux Tools": {
+    "Show IP Addresses": "ip a\n",
+    "Listen Ports TULPN": "ss -tulpn\n",
+    "System Processes": "htop\n",
+    "Disk Space Stats": "df -h\n",
+    "Apt Sync Update": "sudo apt update && sudo apt upgrade -y\n",
+    "Tail Syslog Server": "tail -f /var/log/syslog\n"
+  },
+  "Minecraft": {
+    "Insta-Builder": {
+      "Quick Oak House": [
+        "t",
+        {"delay": 200},
+        "/fill ~-3 ~-1 ~-3 ~3 ~2 ~3 stone_bricks\n",
+        {"delay": 400},
+        "t",
+        {"delay": 200},
+        "/fill ~-3 ~0 ~-3 ~3 ~3 ~3 oak_planks\n",
+        {"delay": 400},
+        "t",
+        {"delay": 200},
+        "/fill ~-2 ~0 ~-2 ~2 ~2 ~2 air\n",
+        {"delay": 400},
+        "t",
+        {"delay": 200},
+        "/fill ~0 ~0 ~-3 ~0 ~1 ~-3 air\n",
+        {"delay": 400},
+        "t",
+        {"delay": 200},
+        "/setblock ~0 ~0 ~-3 oak_door\n",
+        {"delay": 400},
+        "t",
+        {"delay": 200},
+        "/setblock ~0 ~1 ~-2 torch\n"
+      ],
+      "Base 5x5 Stone": [
+        "t",
+        {"delay": 200},
+        "/fill ~-2 ~-1 ~-2 ~2 ~-1 ~2 cobblestone\n"
+      ],
+      "Clear 10x10 Area": [
+        "t",
+        {"delay": 200},
+        "/fill ~-5 ~0 ~-5 ~5 ~5 ~5 air\n"
+      ],
+      "Lava Moat 10x10": [
+        "t",
+        {"delay": 200},
+        "/fill ~-5 ~-1 ~-5 ~5 ~-1 ~5 lava\n",
+        {"delay": 400},
+        "t",
+        {"delay": 200},
+        "/fill ~-3 ~-1 ~-3 ~3 ~-1 ~3 grass_block\n"
+      ]
+    },
+    "Utility Commands": {
+      "Creative Mode": [
+        "t",
+        {"delay": 200},
+        "/gamemode creative\n"
+      ],
+      "Survival Mode": [
+        "t",
+        {"delay": 200},
+        "/gamemode survival\n"
+      ],
+      "Set Day": [
+        "t",
+        {"delay": 200},
+        "/time set day\n"
+      ],
+      "Clear Weather": [
+        "t",
+        {"delay": 200},
+        "/weather clear\n"
+      ],
+      "Keep Inventory": [
+        "t",
+        {"delay": 200},
+        "/gamerule keepInventory true\n"
+      ]
+    },
+    "Gear & Items": {
+      "Netherite Tools": [
+        "t",
+        {"delay": 200},
+        "/give @p netherite_sword\n",
+        {"delay": 300},
+        "t",
+        {"delay": 200},
+        "/give @p netherite_pickaxe\n",
+        {"delay": 300},
+        "t",
+        {"delay": 200},
+        "/give @p netherite_shovel\n",
+        {"delay": 300},
+        "t",
+        {"delay": 200},
+        "/give @p netherite_axe\n"
+      ],
+      "Give Food": [
+        "t",
+        {"delay": 200},
+        "/give @p cooked_beef 64\n"
+      ]
+    },
+    "Automations": {
+      "Auto Clicker (L)": [
+        "H:C:L",
+        {"delay": 150},
+        {"loop": 100}
+      ],
+      "Hold Mine 5s": [
+        "H:P:L:1",
+        {"delay": 5000},
+        "H:P:L:0"
+      ]
+    }
+  }
+}

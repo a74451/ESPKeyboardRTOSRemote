@@ -1,0 +1,1481 @@
+#ifndef DISPLAY_H
+#define DISPLAY_H
+
+#include "Config.h"
+#include "FileSystem.h"
+#include "ActionEngine.h" // Inclui o processador de automações
+#include <WiFi.h>
+#include <functional> // Suporte nativo a expressões lambda de alta performance
+
+void handleHoldToggle(String title, bool initialState, std::function<void(bool)> onStep, std::function<void(bool)> onRelease);
+void handleHoldCycle(String title, int initialState, int maxStates, const String* labels, const uint16_t* colors, std::function<void(int)> onStep, std::function<void(int)> onRelease);
+void handleHoldTuner(String title, int initialState, int minVal, int maxVal, String unitLabel, uint16_t activeColor, std::function<void(int)> onStep, std::function<void(int)> onRelease);
+
+// =========================================================================
+// --- DECLARAÇÕES PRÉVIAS (Forward Declarations) para o compilador ---
+// =========================================================================
+void updateRadioMenuTexts();
+void resetScroll();
+void renderLockScreen();
+void renderForgotPinScreen();       
+void renderDisplay();
+void showFeedbackAndReturn(String message, uint16_t color, int delayTime = 1000);
+uint16_t getItemColor(const MenuItem& item);
+void drawBaseScreenLayout(String headerText, uint16_t headerColor);
+void displayQRCode();
+void handleScrollText();
+void renderReceiverScreen();
+void refreshPinDigits();
+void renderProfileList();
+
+// Instancia um Canvas virtual na memória RAM de 145x16 pixels
+GFXcanvas16 scrollCanvas(145, 16);
+
+// Variáveis de controle do scroll lateral
+int scrollOffset = 0;
+unsigned long lastScrollTime = 0;
+int scrollState = 0; // 0: Pausa inicial, 1: Deslocando, 2: Pausa final
+unsigned long scrollPauseStart = 0;
+int lastSelectedId = -99; // Detecta mudança de item selecionado para reiniciar o scroll
+
+const int scrollSpeed = 60;          // Velocidade do scroll (ms por pixel)
+const int startPauseDuration = 1800; // Tempo parado no início (ms)
+const int endPauseDuration = 1500;   // Tempo parado no final antes de reiniciar (ms)
+
+// --- Variáveis físicas de segurança ---
+int enteredPin[4] = {0, 0, 0, 0};
+int activeDigitIndex = 0;
+int folderToEnterAfterUnlock = -1; // Guarda qual pasta acessar após descriptografar
+bool isRegisteringPin = false;     // Identifica se estamos definindo um PIN novo
+bool isShowingForgotPin = false;   
+bool isEnablingPinProtection = false;    
+bool isTuningSetting = false;      
+bool isDebugging = false;      
+int pinAttemptCount = 0;
+bool isSelectingProfile = false;       // UI de selecao de perfil ativa
+std::vector<String> availableProfiles; // Perfis lidos de /profiles/
+int selectedProfileIndex = 0;          // Cursor na lista de perfis
+
+
+// Matriz de dados estática do QR Code para a URL "https://infopreco.com/ble/help"
+const uint8_t help_qr_matrix[25][25] PROGMEM = {
+  {1,1,1,1,1,1,1,0,0,1,0,1,0,1,1,0,1,0,1,1,1,1,1,1,1},
+  {1,0,0,0,0,0,1,0,1,1,1,0,0,1,1,0,1,0,1,0,0,0,0,0,1},
+  {1,0,1,1,1,0,1,0,1,1,0,1,0,1,0,0,1,0,1,0,1,1,1,0,1},
+  {1,0,1,1,1,0,1,0,0,1,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1},
+  {1,0,1,1,1,0,1,0,0,1,0,0,0,0,1,0,0,0,1,0,1,1,1,0,1},
+  {1,0,0,0,0,0,1,0,1,0,0,0,1,0,0,1,1,0,1,0,0,0,0,0,1},
+  {1,1,1,1,1,1,1,0,1,0,1,0,1,0,1,0,1,0,1,1,1,1,1,1,1},
+  {0,0,0,0,0,0,0,0,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0},
+  {1,0,1,1,0,1,1,1,1,0,1,1,1,1,1,0,0,1,1,1,0,1,0,1,0},
+  {0,0,0,1,0,0,0,0,0,1,1,0,0,1,0,1,1,0,1,1,0,0,0,1,1},
+  {1,1,1,0,0,1,0,1,0,0,1,0,0,1,1,1,0,1,0,0,0,1,0,0,1},
+  {1,0,0,1,1,1,1,0,1,1,1,1,0,1,0,1,0,1,0,1,1,1,1,1,0},
+  {0,1,0,0,0,1,0,1,0,1,0,1,0,0,0,1,1,1,1,0,0,0,1,1,0},
+  {0,1,1,0,1,1,1,0,1,0,0,0,1,1,1,0,0,1,1,0,1,0,0,1,1},
+  {1,1,0,1,1,1,0,1,1,0,0,0,0,0,0,1,0,1,1,0,1,1,0,1,0},
+  {0,1,0,0,1,1,0,0,0,1,0,0,0,0,1,1,0,0,1,0,1,0,1,0,0},
+  {0,0,1,0,0,0,1,0,0,1,1,1,0,1,1,0,1,0,0,0,0,1,1,1,1},
+  {0,0,0,0,0,0,0,0,1,1,0,1,0,1,1,1,1,1,1,0,1,0,1,0,1},
+  {1,1,1,1,1,1,1,0,0,0,1,1,0,0,0,1,0,0,0,1,1,0,0,1,1},
+  {1,0,0,0,0,0,1,0,1,1,0,1,1,0,0,1,1,1,0,1,0,1,1,0,0},
+  {1,0,1,1,1,0,1,0,0,0,0,0,1,0,1,1,1,1,0,1,0,1,1,0,1},
+  {1,0,1,1,1,0,1,0,1,0,1,0,1,0,0,1,0,0,0,1,1,1,1,0,1},
+  {1,0,1,1,1,0,1,0,1,1,1,0,0,1,1,0,1,0,0,0,1,0,1,1,0},
+  {1,0,0,0,0,0,1,0,0,1,1,1,0,0,0,1,1,1,0,1,0,0,0,1,1},
+  {1,1,1,1,1,1,1,0,1,0,0,0,1,1,0,0,1,0,1,1,1,1,0,1,1}
+};
+
+void resetScroll() {
+  scrollOffset = 0;
+  scrollState = 0;
+  scrollPauseStart = millis();
+}
+
+void drawMessageScreen(String message, uint16_t color, int textY, int textSize) {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setTextSize(textSize);
+    tft.setTextColor(color);
+    
+    // Se textY for -1 (padrão), calcula o centro vertical dinamicamente
+    int y = (textY == -1) ? (tft.height() / 2 - (textSize * 4)) : textY;
+    
+    tft.setCursor(5, y);
+    tft.println(message);
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+
+void displayQRCode() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    tft.fillScreen(ST77XX_BLACK);
+    
+    int scale = 2; 
+    int qrSize = 25 * scale;
+    int offsetX = (80 - qrSize) / 2; 
+    int offsetY = (80 - qrSize) / 2; 
+
+    tft.fillRect(offsetX - 4, offsetY - 4, qrSize + 8, qrSize + 8, ST77XX_WHITE);
+
+    for (uint8_t y = 0; y < 25; y++) {
+      for (uint8_t x = 0; x < 25; x++) {
+        if (pgm_read_byte(&(help_qr_matrix[y][x]))) {
+          tft.fillRect(offsetX + (x * scale), offsetY + (y * scale), scale, scale, ST77XX_BLACK);
+        }
+      }
+    }
+
+    tft.setTextSize(1);
+    tft.setTextColor(ST77XX_YELLOW);
+    tft.setCursor(85, 10);
+    tft.println("HELP ONLINE:");
+    tft.drawFastHLine(85, 21, 70, ST77XX_DARKGREY);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(85, 28);
+    tft.println("Link:");
+    tft.setTextColor(ST77XX_CYAN);
+    tft.setCursor(85, 40);
+    tft.println("infopreco.com");
+    tft.setCursor(85, 50);
+    tft.println("/ble/help");
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(85, 66);
+    tft.println("Press to exit");
+
+    xSemaphoreGive(spiMutex);
+  }
+  
+  while (digitalRead(BUTTON_PIN) == LOW) { vTaskDelay(pdMS_TO_TICKS(10)); }
+  vTaskDelay(pdMS_TO_TICKS(150)); 
+  while (digitalRead(BUTTON_PIN) == HIGH) { vTaskDelay(pdMS_TO_TICKS(50)); }
+  while (digitalRead(BUTTON_PIN) == LOW) { vTaskDelay(pdMS_TO_TICKS(10)); }
+  vTaskDelay(pdMS_TO_TICKS(200)); 
+}
+
+// --- OPT 2: LAYOUT DE BASE UNIFICADO (DRY) ---
+void drawBaseScreenLayout(String headerText, uint16_t headerColor) {
+  tft.fillScreen(ST77XX_BLACK);
+  tft.setTextWrap(false);
+  tft.setTextSize(1);
+  
+  tft.setCursor(5, 5);
+  tft.setTextColor(headerColor);
+  tft.println(headerText);
+  tft.drawFastHLine(0, 16, tft.width(), ST77XX_DARKGREY);
+  tft.drawFastHLine(0, tft.height() - 15, tft.width(), ST77XX_DARKGREY);
+}
+// --- HELPER 1: GERENCIADOR DE CHAVES BINÁRIAS (ON/OFF) ---
+void handleHoldToggle(String title, bool initialState, std::function<void(bool)> onStep, std::function<void(bool)> onRelease) {
+  isTuningSetting = true;
+
+  // Desenha o layout base UMA vez, com cabeçalho neutro (não pisca mais)
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout(title, ST77XX_WHITE);
+    xSemaphoreGive(spiMutex);
+  }
+
+  unsigned long lastIncrement = 0;
+  bool state = initialState;
+
+  while (digitalRead(BUTTON_PIN) == LOW) {
+    unsigned long now = millis();
+    if (now - lastIncrement >= 800) {
+      lastIncrement = now;
+      state = !state;
+
+      onStep(state);
+
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        // Atualiza APENAS a área do texto de estado
+        tft.fillRect(0, 30, tft.width(), 26, ST77XX_BLACK);
+        tft.setCursor(5, 38);
+        tft.setTextSize(2);
+        tft.setTextColor(state ? ST77XX_GREEN : ST77XX_RED);
+        tft.println(state ? "[ ON ]" : "[ OFF ]");
+
+        // Barra de estado (indicador fino)
+        tft.fillRect(0, tft.height() - 10, tft.width(), 6, state ? ST77XX_GREEN : ST77XX_RED);
+        xSemaphoreGive(spiMutex);
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+
+  onRelease(state);
+  xSemaphoreTake(buttonSemaphore, 0);
+  isTuningSetting = false;
+}
+
+// --- HELPER 2: GERENCIADOR DE CICLOS DE ESTADO (ROLETAS) ---
+void handleHoldCycle(String title, int initialState, int maxStates, const String* labels, const uint16_t* colors, std::function<void(int)> onStep, std::function<void(int)> onRelease) {
+  isTuningSetting = true;
+
+  // Cabeçalho neutro fixo, desenhado uma vez
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout(title, ST77XX_WHITE);
+    xSemaphoreGive(spiMutex);
+  }
+
+  unsigned long lastIncrement = 0;
+  int state = initialState;
+
+  while (digitalRead(BUTTON_PIN) == LOW) {
+    unsigned long now = millis();
+    if (now - lastIncrement >= 800) {
+      lastIncrement = now;
+      state = (state + 1) % maxStates;
+
+      onStep(state);
+
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        // Atualiza APENAS o rótulo que está sendo ciclado
+        tft.fillRect(0, 30, tft.width(), 26, ST77XX_BLACK);
+        tft.setCursor(5, 38);
+        tft.setTextSize(2);
+        tft.setTextColor(colors[state]);
+        tft.println(labels[state]);
+
+        // Barra de progresso proporcional (limpa e redesenha)
+        tft.fillRect(0, tft.height() - 10, tft.width(), 6, ST77XX_BLACK);
+        tft.fillRect(0, tft.height() - 10, ((state + 1) * tft.width()) / maxStates, 6, colors[state]);
+        xSemaphoreGive(spiMutex);
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+
+  onRelease(state);
+  xSemaphoreTake(buttonSemaphore, 0);
+  isTuningSetting = false;
+}
+
+// --- HELPER 3: GERENCIADOR DE CONTROLE NUMÉRICO CONTINUO (SLIDERS) ---
+void handleHoldTuner(String title, int initialState, int minVal, int maxVal, String unitLabel, uint16_t activeColor, std::function<void(int)> onStep, std::function<void(int)> onRelease) {
+  isTuningSetting = true;
+
+  // Layout base (título + divisória) desenhado uma vez
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setCursor(5, 14);
+    tft.setTextColor(activeColor);
+    tft.setTextSize(1);
+    tft.println(title);
+    tft.drawFastHLine(0, 26, tft.width(), ST77XX_DARKGREY);
+    xSemaphoreGive(spiMutex);
+  }
+
+  unsigned long lastIncrement = 0;
+  int val = initialState;
+
+  while (digitalRead(BUTTON_PIN) == LOW) {
+    unsigned long now = millis();
+    if (now - lastIncrement >= 250) {
+      lastIncrement = now;
+      val++;
+      if (val > maxVal) val = minVal;
+
+      onStep(val);
+
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        // Atualiza apenas o valor numérico
+        tft.fillRect(0, 34, tft.width(), 20, ST77XX_BLACK);
+        tft.setCursor(5, 38);
+        tft.setTextSize(2);
+        tft.setTextColor(ST77XX_WHITE);
+        tft.print(val);
+        tft.print(" ");
+        tft.println(unitLabel);
+
+        // Barra enchendo (limpa e redesenha)
+        int barWidth = ((val - minVal) * tft.width()) / (maxVal - minVal);
+        tft.fillRect(0, tft.height() - 10, tft.width(), 6, ST77XX_BLACK);
+        tft.fillRect(0, tft.height() - 10, barWidth, 6, activeColor);
+        xSemaphoreGive(spiMutex);
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+
+  onRelease(val);
+  xSemaphoreTake(buttonSemaphore, 0);
+  isTuningSetting = false;
+}
+
+// Desenha apenas as 4 caixas de dígitos (assume que o spiMutex já foi obtido)
+static void drawPinBoxes() {
+  int digitW = 18;
+  int digitH = 22;
+  int spacing = 6;
+  int totalW = (4 * digitW) + (3 * spacing);
+  int startX = (tft.width() - totalW) / 2;
+  int yPos = 36;
+
+  for (int i = 0; i < 4; i++) {
+    int xPos = startX + (i * (digitW + spacing));
+    if (i == activeDigitIndex) {
+      tft.drawRect(xPos, yPos, digitW, digitH, ST77XX_YELLOW);
+      tft.setTextColor(ST77XX_YELLOW);
+    } else {
+      tft.drawRect(xPos, yPos, digitW, digitH, ST77XX_DARKGREY);
+      tft.setTextColor(ST77XX_WHITE);
+    }
+    tft.setTextSize(2);
+    tft.setCursor(xPos + 4, yPos + 4);
+    tft.print(enteredPin[i]);
+  }
+}
+
+// Atualiza só a faixa dos dígitos, sem repintar a tela toda (anti-flicker)
+void refreshPinDigits() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    tft.fillRect(0, 34, tft.width(), 26, ST77XX_BLACK);
+    drawPinBoxes();
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+void renderLockScreen() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    String title = "ESPKEY SECURITY SYSTEM";
+    uint16_t color = ST77XX_RED;
+
+    if (isRegisteringPin) {
+      title = "SET NEW 4-DIGIT PIN";
+      color = ST77XX_YELLOW;
+    } else if (isEnablingPinProtection) {
+      title = "CONFIRM CURRENT PIN";
+      color = ST77XX_CYAN;
+    } else if (folderToEnterAfterUnlock != -1) {
+      title = "UNLOCK SECURITY AREA";
+      color = ST77XX_CYAN;
+    }
+
+    drawBaseScreenLayout(title, color);
+
+    tft.setCursor(5, 24);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.println("Enter PIN to unlock:");
+
+    drawPinBoxes();
+
+    tft.setTextSize(1);
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(5, tft.height() - 11);
+    tft.println("Click:+1  Hold:Confirm");
+
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+// --- DESENHA A TELA DE ESQUECI A SENHA ---
+void renderForgotPinScreen() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout("PIN RECOVERY OPTION", ST77XX_RED);
+
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(5, 24);
+    tft.println("PIN forgotten?");
+    tft.setCursor(5, 34);
+    tft.setTextColor(ST77XX_RED);
+    tft.println("Hold 5s = ERASE PIN");
+    tft.setCursor(5, 44);
+    tft.println("AND ALL MACROS!");
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(5, 54);
+    tft.println("Click = try again");
+
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(5, tft.height() - 11);
+    tft.println("Click:Retry Hold:WIPE ALL");
+
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+void renderProfileList() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout("LOAD PROFILE", ST77XX_CYAN);
+
+    if (availableProfiles.empty()) {
+      tft.setCursor(5, 30);
+      tft.setTextColor(ST77XX_RED);
+      tft.setTextSize(1);
+      tft.println("No profiles found.");
+      tft.setCursor(5, 44);
+      tft.setTextColor(ST77XX_WHITE);
+      tft.println("Add .json files to");
+      tft.setCursor(5, 54);
+      tft.println("/profiles/ via pendrive.");
+
+      tft.setTextColor(ST77XX_ORANGE);
+      tft.setCursor(5, tft.height() - 11);
+      tft.println("Hold: Back");
+      xSemaphoreGive(spiMutex);
+      return;
+    }
+
+    String counter = String(selectedProfileIndex + 1) + "/" + String(availableProfiles.size());
+    int counterW = counter.length() * 6;
+    tft.setCursor(tft.width() - 5 - counterW, 5);
+    tft.setTextColor(ST77XX_CYAN);
+    tft.setTextSize(1);
+    tft.print(counter);
+
+    String name = availableProfiles[selectedProfileIndex];
+    int maxChars = (tft.width() - 20) / 12;
+    if (name.length() > (size_t)maxChars && maxChars > 3) {
+      name = name.substring(0, maxChars - 1) + "~";
+    }
+    tft.setCursor(10, 30);
+    tft.setTextSize(2);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.print(name);
+
+    tft.setTextSize(1);
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(5, tft.height() - 11);
+    tft.println("Click:Next  Hold:Load");
+
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+void renderReceiverScreen() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout("[ REMOTE RECEIVER ]", ST77XX_GREEN);
+    
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(5, 26);
+    tft.setTextSize(1);
+    tft.println("Headless Mode Active.");
+    tft.setCursor(5, 38);
+    tft.println("Listening for ESP-NOW...");
+    
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(5, tft.height() - 11);
+    tft.println("Hold button 3s to EXIT.");
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+// Retorna a cor com destaque especial para a pasta de configurações
+uint16_t getItemColor(const MenuItem& item) {
+  if (item.isFolder) {
+    if (item.name == "System Config") {
+      return ST77XX_CYAN;
+    }
+    return ST77XX_ORANGE;
+  }
+  return ST77XX_WHITE;
+}
+
+void showFeedbackAndReturn(String message, uint16_t color, int delayTime) {
+  drawMessageScreen(message, color);
+  delay(delayTime);
+  resetScroll();
+  
+  if (isDeviceLocked) {
+    if (isShowingForgotPin) {
+      renderForgotPinScreen();
+    } else {
+      renderLockScreen();
+    }
+  } else {
+    renderDisplay();
+  }
+}
+
+void renderDisplay() {
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setTextWrap(false);
+
+    int screenW = tft.width();
+    int screenH = tft.height();
+
+    int headerY = 5;
+    int footerLineY = screenH - 15;
+    int footerTextY = screenH - 11;
+    int hintY = footerLineY - 14;
+    int itemY = 22;
+
+    if (screenH > screenW) {
+      itemY = screenH / 3;
+      hintY = screenH - 45;
+      footerLineY = screenH - 22;
+      footerTextY = screenH - 16;
+    }
+
+    if (currentVisibleItems.empty()) {
+      tft.setCursor(5, screenH / 2 - 5);
+      tft.setTextColor(ST77XX_RED);
+      tft.setTextSize(1);
+      tft.println("Empty Level");
+      xSemaphoreGive(spiMutex);
+      return;
+    }
+
+    int targetId = currentVisibleItems[selectedIndex];
+    
+    if (targetId != lastSelectedId) {
+      lastSelectedId = targetId;
+      resetScroll();
+    }
+
+    tft.setTextSize(1);
+
+    String counterStr = "";
+    if (!currentVisibleItems.empty()) {
+      counterStr = String(selectedIndex + 1) + "/" + String(currentVisibleItems.size());
+    }
+    
+    int counterW = counterStr.length() * 6;
+    int counterX = screenW - 5 - counterW;
+
+    tft.setCursor(5, headerY);
+    tft.setTextColor(ST77XX_YELLOW);
+    
+    if (currentFolderId != -1) {
+      String folderName = menuDatabase[currentFolderId].name;
+      int maxAvailableWidth = counterX - 12;
+      int maxChars = maxAvailableWidth / 6;
+      if (folderName.length() > (size_t)maxChars && maxChars > 3) {
+        folderName = folderName.substring(0, maxChars - 3) + "...";
+      }
+      tft.print(folderName);
+    } else {
+      // Se for CONTROLLER, exibe indicação visual no topo
+      if (remoteLinkMode == LINK_MODE_CONTROLLER) {
+        tft.print("[CTRL] Main Menu:");
+      } else {
+        tft.print("Main Menu:");
+      }
+    }
+
+    if (counterStr.length() > 0) {
+      tft.setCursor(counterX, headerY);
+      tft.setTextColor(ST77XX_CYAN); 
+      tft.print(counterStr);
+    }
+    
+    tft.setCursor(10 - scrollOffset, itemY);
+    tft.setTextSize(2);
+    
+    if (targetId == -2) {
+      tft.setTextColor(ST77XX_MAGENTA);
+      tft.print("[ Back ]");
+      
+      tft.setTextSize(1);
+      tft.setTextColor(ST77XX_GREEN);
+      tft.setCursor(5, hintY);
+      tft.print("Hold: Return 1 lvl");
+    } else {
+      MenuItem item = menuDatabase[targetId];
+      int textWidth = item.name.length() * 12;
+      int maxVisibleWidth = screenW - 15;
+
+      uint16_t itemColor = getItemColor(item);
+
+      if (textWidth <= maxVisibleWidth) {
+        tft.setCursor(10, itemY);
+        tft.setTextSize(2);
+        tft.setTextColor(itemColor);
+        tft.print(item.name);
+      } else {
+        scrollCanvas.fillScreen(ST77XX_BLACK);
+        scrollCanvas.setCursor(0, 0);
+        scrollCanvas.setTextSize(2);
+        scrollCanvas.setTextColor(itemColor);
+        scrollCanvas.print(item.name);
+        
+        tft.drawRGBBitmap(10, itemY, scrollCanvas.getBuffer(), 145, 16);
+      }
+
+      tft.setTextSize(1);
+      tft.setTextColor(ST77XX_GREEN);
+      tft.setCursor(5, hintY);
+      if (item.isFolder) {
+        if (item.content == "SYSTEM_SECURITY_FOLDER") {
+          tft.print("Hold: Enter Security Folder");
+        } else {
+          tft.print("Hold: Enter Folder");
+        }
+      } else {
+        if (item.content == "SYSTEM_ROTATE") {
+          tft.print("Hold: Rotate display");
+        } else if (item.content == "SYSTEM_TOGGLE_WIFI") {
+          tft.print("Hold: Toggle WiFi AP");
+        } else if (item.content == "SYSTEM_TOGGLE_BLE") {
+          tft.print("Hold: Toggle Bluetooth BLE");
+        } else if (item.content == "SYSTEM_TOGGLE_LINK") {
+          tft.print("Hold: Change Remote Link");
+        } else if (item.content == "SYSTEM_TOGGLE_SAVE_FOLDER") {
+          tft.print("Hold: Toggle Folder Memory");
+        } else if (item.content == "SYSTEM_TOGGLE_BOOT_DIAG") {
+          tft.print("Hold: Toggle Boot Diags");
+        } else if (item.content == "SYSTEM_TOGGLE_TYPING_DELAY") {
+          tft.print("Hold: Tune Typing Speed");
+        } else if (item.content == "SYSTEM_LOAD_PROFILE") {
+          tft.print("Hold: Load a Profile");
+        } else if (item.content == "SYSTEM_TOGGLE_PIN") {
+          tft.print("Hold: Toggle PIN Protect");
+        } else if (item.content == "SYSTEM_TOGGLE_BYPASS") {
+          tft.print("Hold: Change Bypass Mode");
+        } else if (item.content == "SYSTEM_CHANGE_PIN") {
+          tft.print("Hold: Change Current PIN");
+        } else if (item.content == "SYSTEM_VOLUNTARY_WIPE") {
+          tft.print("Hold: FACTORY RESET!");
+        } else if (item.content == "SYSTEM_USB_MSC") {
+          tft.print("Hold: USB Pendrive Mode");
+        } else if (item.content == "SYSTEM_HELP") {
+          tft.print("Hold: Show Help QR Code");
+        } else if (item.content == "SYSTEM_CLIPBOARD") {
+          tft.print("Hold: Activate Bridge");
+        } else if (item.content == "SYSTEM_INSTALL_PYTHON") {
+          tft.print("Hold: Type Python installer");
+        } else if (item.content == "SYSTEM_INSTALL_LIBS") {
+          tft.print("Hold: Type libs installer");
+        } else if (item.content == "SYSTEM_RUN_AGENT") {
+          tft.print("Hold: Type run command");
+        } else if (item.content == "SYSTEM_AGENT_DOWNLOAD") {
+          tft.print("Hold: PC downloads agent");
+        } else if (item.content == "SYSTEM_AGENT_OFFLINE") {
+          tft.print("Hold: Type agent from SD");
+        } else {
+          tft.print("Hold: Run Macro");
+        }
+      }
+    }
+    
+    tft.drawFastHLine(0, footerLineY, screenW, ST77XX_DARKGREY);
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(5, footerTextY);
+
+    String macSuffix = "0000";
+    if (activeSSID.length() >= 4) {
+      macSuffix = activeSSID.substring(activeSSID.length() - 4);
+    }
+
+    int ramPercent = 0;
+    uint32_t heapSize = ESP.getHeapSize();
+    if (heapSize > 0) {
+      ramPercent = (ESP.getFreeHeap() * 100) / heapSize;
+    }
+
+    int activeConns = WiFi.softAPgetStationNum();
+    String radioStatus = wifiEnabled ? "W:" + String(activeConns) : "W:OFF";
+    radioStatus += bleEnabled ? " B:ON" : " B:OFF";
+    if (pendingRebootTime > 0) {
+      radioStatus += " [APPLY]";
+    } else {
+      radioStatus += sdCardMounted ? " SD" : " LS";
+    }
+    
+
+    if (screenW < 120) {
+      tft.print(String(ramPercent) + "% " + radioStatus);
+    } else {
+      tft.print(macSuffix + " " + String(ramPercent) + "% " + radioStatus);
+    }
+    
+    xSemaphoreGive(spiMutex);
+  }
+}
+
+void handleScrollText() {
+  // Impede que a tarefa em segundo plano desenhe a rolagem por cima das telas de bloqueio ou recuperação
+  if (isDeviceLocked || isShowingForgotPin || isTuningSetting || isRegisteringPin || isDebugging) return;
+  if (remoteLinkMode == LINK_MODE_RECEIVER) return;
+
+  if (currentVisibleItems.empty()) return;
+  
+  int targetId = currentVisibleItems[selectedIndex];
+  if (targetId == -2) return;
+  
+  MenuItem item = menuDatabase[targetId];
+  String text = item.name;
+  
+  int screenW = tft.width();
+  int screenH = tft.height();
+  
+  int itemY = (screenH > screenW) ? (screenH / 3) : 22;
+  int textWidth = text.length() * 12;
+  int maxVisibleWidth = screenW - 15;
+  
+  if (textWidth <= maxVisibleWidth) return;
+  
+  unsigned long now = millis();
+  
+  switch (scrollState) {
+    case 0: 
+      if (now - scrollPauseStart >= startPauseDuration) {
+        scrollState = 1;
+        lastScrollTime = now;
+      }
+      break;
+      
+    case 1: 
+      if (now - lastScrollTime >= scrollSpeed) {
+        lastScrollTime = now;
+        scrollOffset++;
+        
+        int maxOffset = textWidth - maxVisibleWidth + 10;
+        if (scrollOffset >= maxOffset) {
+          scrollState = 2;
+          scrollPauseStart = now;
+        }
+        
+        scrollCanvas.fillScreen(ST77XX_BLACK);
+        scrollCanvas.setCursor(-scrollOffset, 0);
+        scrollCanvas.setTextSize(2);
+        scrollCanvas.setTextColor(getItemColor(item)); 
+        scrollCanvas.print(text);
+
+        tft.drawRGBBitmap(10, itemY, scrollCanvas.getBuffer(), 145, 16);
+      }
+      break;
+      
+    case 2: 
+      if (now - scrollPauseStart >= endPauseDuration) {
+        resetScroll();
+      }
+      break;
+  }
+}
+
+void executeShortClick() {
+  if (pendingRebootTime > 0) {
+    pendingRebootTime = millis() + 4000; // Adia o reinício se o usuário ainda está ativo!
+  }
+  // --- INTERCEPTACAO DA SELECAO DE PERFIL ---
+  if (isSelectingProfile) {
+    if (!availableProfiles.empty()) {
+      selectedProfileIndex = (selectedProfileIndex + 1) % availableProfiles.size();
+      renderProfileList();
+    }
+    return;
+  }
+  // --- INTERCEPTAÇÃO DE BLOQUEIO ---
+  if (isDeviceLocked) {
+    if (isShowingForgotPin) {
+      isShowingForgotPin = false;
+      refreshPinDigits();
+      return;
+    }
+
+    enteredPin[activeDigitIndex] = (enteredPin[activeDigitIndex] + 1) % 10;
+    refreshPinDigits();
+    return;
+  }
+
+  if (currentVisibleItems.empty()) return;
+  selectedIndex = (selectedIndex + 1) % currentVisibleItems.size();
+  resetScroll(); 
+  renderDisplay();
+}
+
+void executeLongClick() {
+  if (pendingRebootTime > 0) {
+    pendingRebootTime = millis() + 4000; 
+  }
+  
+  // --- CONFIRMACAO DA SELECAO DE PERFIL (retencao 3s) ---
+  if (isSelectingProfile) {
+    if (availableProfiles.empty()) {
+      isSelectingProfile = false;
+      resetScroll();
+      renderDisplay();
+      return;
+    }
+
+    String chosen = availableProfiles[selectedProfileIndex];
+
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillScreen(ST77XX_BLACK);
+      tft.setCursor(5, 8);
+      tft.setTextColor(ST77XX_CYAN);
+      tft.setTextSize(1);
+      tft.print("Load '");
+      tft.print(chosen);
+      tft.println("'?");
+      tft.setTextColor(ST77XX_WHITE);
+      tft.setCursor(5, 28);
+      tft.println("Replaces current macros.");
+      tft.setCursor(5, 40);
+      tft.println("Hold 3s to confirm.");
+      xSemaphoreGive(spiMutex);
+    }
+
+    unsigned long startHold = millis();
+    bool confirmed = false;
+
+    while (digitalRead(BUTTON_PIN) == LOW) {
+      unsigned long elapsed = millis() - startHold;
+      if (elapsed >= 3000) { confirmed = true; break; }
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        tft.fillRect(5, 60, (elapsed * 150) / 3000, 8, ST77XX_CYAN);
+        xSemaphoreGive(spiMutex);
+      }
+      delay(50);
+    }
+
+    if (confirmed) {
+      if (loadProfile(chosen)) {
+        drawMessageScreen("PROFILE LOADED!\nRebooting device...", ST77XX_GREEN, -1, 1);
+        delay(1200);
+        ESP.restart();
+      } else {
+        isSelectingProfile = false;
+        showFeedbackAndReturn("LOAD FAILED!", ST77XX_RED, 1500);
+      }
+    } else {
+      renderProfileList();
+    }
+    return;
+  }
+
+  if (remoteLinkMode == LINK_MODE_RECEIVER && !isDeviceLocked) {
+    remoteLinkMode = LINK_MODE_OFF;
+    preferences.begin("system", false);
+    preferences.putInt("link_mode", remoteLinkMode);
+    preferences.end();
+    
+    showFeedbackAndReturn("Exiting Link...", ST77XX_RED, 1200);
+    delay(500);
+    ESP.restart(); 
+    return;
+  }
+  
+  if (isDeviceLocked) {
+    if (isShowingForgotPin) {
+      // Rotina de Hard Reset mantida por 5s
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        tft.fillScreen(ST77XX_BLACK);
+        tft.setCursor(5, 10);
+        tft.setTextColor(ST77XX_RED);
+        tft.setTextSize(1);
+        tft.println("!!! FULL RESET !!!");
+        tft.setTextColor(ST77XX_WHITE);
+        tft.setCursor(5, 28);
+        tft.println("Keep holding to erase");
+        tft.println("PIN + ALL MACROS...");
+        xSemaphoreGive(spiMutex);
+      }
+
+      unsigned long startHold = millis();
+      bool success = false;
+
+      while (digitalRead(BUTTON_PIN) == LOW) {
+        unsigned long elapsed = millis() - startHold;
+        if (elapsed >= 5000) { success = true; break; }
+        if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+          int barWidth = (elapsed * tft.width()) / 5000;
+          tft.fillRect(0, tft.height() - 15, barWidth, 10, ST77XX_RED);
+          xSemaphoreGive(spiMutex);
+        }
+        delay(50);
+      }
+
+      if (success) {
+        drawMessageScreen("WIPING PIN + MACROS...", ST77XX_RED);
+        pinEnabled = false;
+        bypassMode = BYPASS_DISABLED;
+        storedPin = "1234";
+        isDeviceLocked = false;
+        isShowingForgotPin = false;
+        pinAttemptCount = 0;
+        saveSecuritySettings();
+
+        LittleFS.begin(true);
+        LittleFS.remove(activeConfigPath);
+        SD_MMC.begin("/sdcard", false, false, 20000);
+        SD_MMC.remove(activeConfigPath);
+
+        delay(1500);
+        ESP.restart();
+      } else {
+        renderForgotPinScreen();
+      }
+      return;
+    }
+
+    // --- DECISÃO POR RETENÇÃO: soltar rápido = confirmar; segurar = apagar/cancelar ---
+    unsigned long holdStart = millis();
+    const unsigned long BACK_HOLD = 1500; // segurar +1.5s aciona apagar/cancelar
+    bool doBack = false;
+
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillRect(0, tft.height() - 11, tft.width(), 11, ST77XX_BLACK);
+      tft.setTextSize(1);
+      tft.setTextColor(ST77XX_ORANGE);
+      tft.setCursor(5, tft.height() - 11);
+      tft.print("Release:OK  Hold:Del");
+      xSemaphoreGive(spiMutex);
+    }
+
+    while (digitalRead(BUTTON_PIN) == LOW) {
+      if (millis() - holdStart >= BACK_HOLD) { doBack = true; break; }
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+
+    if (doBack) {
+      while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10)); // espera soltar
+
+      bool canCancel = isRegisteringPin || isEnablingPinProtection || (folderToEnterAfterUnlock != -1);
+
+      if (activeDigitIndex > 0) {
+        // Apaga o dígito anterior e volta o cursor
+        activeDigitIndex--;
+        enteredPin[activeDigitIndex] = 0;
+        renderLockScreen();
+      } else if (canCancel) {
+        // Cancela registro / ativação / entrada na pasta Security
+        isRegisteringPin = false;
+        isEnablingPinProtection = false;
+        folderToEnterAfterUnlock = -1;
+        isDeviceLocked = false;
+        enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+        showFeedbackAndReturn("Cancelled", ST77XX_ORANGE, 800);
+      } else {
+        // Bloqueio de boot: não há para onde cancelar; reinicia a entrada
+        enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+        renderLockScreen();
+      }
+      return;
+    }
+
+    // --- CONFIRMA O DÍGITO ATUAL E AVANÇA ---
+    activeDigitIndex++;
+    if (activeDigitIndex >= 4) {
+      String enteredStr = String(enteredPin[0]) + String(enteredPin[1]) + String(enteredPin[2]) + String(enteredPin[3]);
+
+      if (isRegisteringPin) {
+        storedPin = enteredStr;
+        saveSecuritySettings();
+        isRegisteringPin = false;
+        isDeviceLocked = false;
+        activeDigitIndex = 0;
+        enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+
+        if (folderToEnterAfterUnlock != -1) {
+          currentFolderId = folderToEnterAfterUnlock;
+          folderToEnterAfterUnlock = -1;
+          updateVisibleItems();
+        }
+
+        showFeedbackAndReturn("NEW PIN SAVED!", ST77XX_GREEN, 1200);
+        return;
+      }
+
+      if (enteredStr == storedPin) {
+        isDeviceLocked = false;
+        activeDigitIndex = 0;
+        enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+        pinAttemptCount = 0; // sucesso zera o contador
+
+        if (isEnablingPinProtection) {
+          pinEnabled = true;
+          isEnablingPinProtection = false;
+          saveSecuritySettings();
+          updateRadioMenuTexts();
+          showFeedbackAndReturn("PIN Protection ON!", ST77XX_GREEN, 1200);
+          return;
+        }
+
+        if (folderToEnterAfterUnlock != -1) {
+          currentFolderId = folderToEnterAfterUnlock;
+          folderToEnterAfterUnlock = -1;
+          updateVisibleItems();
+        }
+
+        showFeedbackAndReturn("ACCESS GRANTED!", ST77XX_GREEN, 1000);
+      } else {
+        if (isEnablingPinProtection) {
+          isDeviceLocked = false;
+          isEnablingPinProtection = false;
+          activeDigitIndex = 0;
+          enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+          showFeedbackAndReturn("WRONG PIN! Aborted.", ST77XX_RED, 1500);
+          return;
+        }
+
+        pinAttemptCount++;
+        isShowingForgotPin = true;
+        activeDigitIndex = 0;
+        enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+
+        // Penalidade progressiva a partir da 3ª tentativa (3s, 6s, 9s... teto 30s)
+        if (pinAttemptCount >= 3) {
+          int penalty = (pinAttemptCount - 2) * 3;
+          if (penalty > 30) penalty = 30;
+          for (int s = penalty; s > 0; s--) {
+            drawMessageScreen("TOO MANY TRIES\nWait " + String(s) + "s", ST77XX_RED, -1, 1);
+            delay(1000);
+          }
+        }
+
+        showFeedbackAndReturn("INVALID PIN!", ST77XX_RED, 1200);
+      }
+    } else {
+      renderLockScreen();
+    }
+    return;
+  }
+
+  if (currentVisibleItems.empty()) return;
+  int targetId = currentVisibleItems[selectedIndex];
+
+  if (targetId == -2) {
+    if (currentFolderId != -1) {
+      int folderWeAreExiting = currentFolderId;
+      int parentFolderId = menuDatabase[currentFolderId].parentId;
+      currentFolderId = parentFolderId; 
+      if (saveFolderEnabled) {
+        preferences.begin("system", false);
+        preferences.putInt("folder_id", currentFolderId);
+        preferences.end();
+      }
+      updateVisibleItems(); 
+      for (size_t i = 0; i < currentVisibleItems.size(); i++) {
+        if (currentVisibleItems[i] == folderWeAreExiting) {
+          selectedIndex = i;
+          break;
+        }
+      }
+      resetScroll();
+      renderDisplay();
+    }
+    return;
+  }
+
+  MenuItem targetItem = menuDatabase[targetId];
+
+  if (targetItem.isFolder) {
+    currentFolderId = targetItem.id;
+    if (saveFolderEnabled) {
+      preferences.begin("system", false);
+      preferences.putInt("folder_id", currentFolderId);
+      preferences.end();
+    }
+    updateVisibleItems();
+    resetScroll();
+    renderDisplay();
+    return;
+  }
+
+  // --- INTERCEPTAÇÃO DE EXECUÇÃO DO MODO CONTROLLER (ESP-NOW) ---
+  if (remoteLinkMode == LINK_MODE_CONTROLLER && !targetItem.content.startsWith("SYSTEM_")) {
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillScreen(ST77XX_BLACK);
+      tft.setCursor(5, 20);
+      tft.setTextColor(ST77XX_CYAN);
+      tft.println("LINK TRANSMITTING...");
+      tft.setCursor(5, 40);
+      tft.setTextColor(ST77XX_WHITE);
+      tft.println(targetItem.name);
+      xSemaphoreGive(spiMutex);
+    }
+    
+    // Transmissão via ESP-NOW para o receptor associado
+    esp_err_t result = esp_now_send(broadcastAddress, (uint8_t*)targetItem.content.c_str(), targetItem.content.length());
+    
+    delay(600);
+    if (result == ESP_OK) {
+      showFeedbackAndReturn("SENT SUCCESS!", ST77XX_GREEN, 1000);
+    } else {
+      showFeedbackAndReturn("SEND FAILED!", ST77XX_RED, 1000);
+    }
+    return;
+  }
+
+  // INSTALL PYTHON (WIN)
+  if (targetItem.content == "SYSTEM_INSTALL_PYTHON") {
+    drawMessageScreen("Opening terminal...\nTyping installer.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_INSTALL_PYTHON_WIN);
+    showFeedbackAndReturn("Python cmd sent", ST77XX_GREEN, 1500);
+    return;
+  }
+  // INSTALL LIBS (WIN)
+  if (targetItem.content == "SYSTEM_INSTALL_LIBS") {
+    drawMessageScreen("Opening terminal...\nInstalling libs.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_INSTALL_LIBS_WIN);
+    showFeedbackAndReturn("Libs cmd sent", ST77XX_GREEN, 1500);
+    return;
+  }
+  // RUN AGENT (WIN)
+  if (targetItem.content == "SYSTEM_RUN_AGENT") {
+    drawMessageScreen("Opening terminal...\nStarting agent.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_RUN_AGENT_WIN);
+    showFeedbackAndReturn("Agent started", ST77XX_GREEN, 1500);
+    return;
+  }
+  // CREATE AGENT - DOWNLOAD (o PC baixa da URL)
+  if (targetItem.content == "SYSTEM_AGENT_DOWNLOAD") {
+    drawMessageScreen("Opening terminal...\nPC will download agent.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    runInstallCommand(CMD_CREATE_AGENT_DOWNLOAD_WIN);
+    showFeedbackAndReturn("Download cmd sent", ST77XX_GREEN, 1500);
+    return;
+  }
+  // CREATE AGENT - OFFLINE (Base64 do SD)
+  if (targetItem.content == "SYSTEM_AGENT_OFFLINE") {
+    createAgentDirect();
+    showFeedbackAndReturn("Done", ST77XX_GREEN, 1000);
+    return;
+  }
+  if (targetItem.content == "SYSTEM_AGENT_OFFLINE64") {
+    drawMessageScreen("Opening PowerShell...\nTyping agent (~50s).\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
+    if (createAgentOffline()) {
+      showFeedbackAndReturn("Agent typed", ST77XX_GREEN, 1500);
+    } else {
+      showFeedbackAndReturn("agent.py missing!", ST77XX_RED, 2000);
+    }
+    return;
+  }
+  // KEYBOARD LAYOUT (cicla US <-> BR, salva na NVS)
+  if (targetItem.content == "SYSTEM_KB_LAYOUT") {
+    activeLayout = (activeLayout == LAYOUT_US) ? LAYOUT_BR : LAYOUT_US;
+    preferences.begin("system", false);
+    preferences.putInt("kb_layout", activeLayout);
+    preferences.end();
+    updateRadioMenuTexts(); // atualiza o label do item
+    showFeedbackAndReturn(activeLayout == LAYOUT_BR ? "Layout: BR" : "Layout: US", ST77XX_GREEN, 1200);
+    return;
+  }
+  // HELP QR
+  if (targetItem.content == "SYSTEM_HELP") {
+    displayQRCode();
+    resetScroll();
+    renderDisplay();
+    return;
+  }
+  // LOAD PROFILE: le /profiles/, entra no modo de selecao
+  if (targetItem.content == "SYSTEM_LOAD_PROFILE") {
+    availableProfiles = listProfiles();
+    selectedProfileIndex = 0;
+    isSelectingProfile = true;
+    renderProfileList();
+    return;
+  }
+  // CLIPBOARD BRIDGE: confirma, grava a flag (exclusiva) e reinicia
+  if (targetItem.content == "SYSTEM_CLIPBOARD") {
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillScreen(ST77XX_BLACK);
+      tft.setCursor(5, 8);
+      tft.setTextColor(ST77XX_CYAN);
+      tft.setTextSize(1);
+      tft.println("CLIPBOARD MODE?");
+      tft.setTextColor(ST77XX_WHITE);
+      tft.setCursor(5, 28);
+      tft.println("Needs a 2nd device.");
+      tft.setCursor(5, 40);
+      tft.println("Hold 3s to confirm.");
+      xSemaphoreGive(spiMutex);
+    }
+
+    unsigned long startHold = millis();
+    bool success = false;
+
+    while (digitalRead(BUTTON_PIN) == LOW) {
+      unsigned long elapsed = millis() - startHold;
+      if (elapsed >= 3000) { success = true; break; }
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        tft.fillRect(5, 60, (elapsed * 150) / 3000, 8, ST77XX_CYAN);
+        xSemaphoreGive(spiMutex);
+      }
+      delay(50);
+    }
+
+    if (success) {
+      // Clipboard e exclusivo: desliga os outros radios
+      preferences.begin("system", false);
+      preferences.putBool("clip_mode", true);
+      preferences.putBool("wifi_on", false);
+      preferences.putBool("ble_on", false);
+      preferences.putInt("link_mode", LINK_MODE_OFF);
+      preferences.end();
+
+      drawMessageScreen("ENTERING CLIPBOARD...\nRebooting device...", ST77XX_CYAN, -1, 1);
+      delay(1200);
+      ESP.restart();
+    } else {
+      showFeedbackAndReturn("Cancelled", ST77XX_ORANGE, 1000);
+    }
+    return;
+  }
+  // ROTAÇÃO
+  if (targetItem.content == "SYSTEM_ROTATE") {
+    String labels[4] = {"[0 deg]", "[90 deg]", "[180 deg]", "[270 deg]"};
+    uint16_t colors[4] = {ST77XX_CYAN, ST77XX_CYAN, ST77XX_CYAN, ST77XX_CYAN};
+    handleHoldCycle("TUNING ROTATION", rotationSetting, 4, labels, colors,
+      [](int state) {
+        rotationSetting = state;
+        tft.setRotation(rotationSetting); 
+      },
+      [](int state) {
+        preferences.begin("system", false);
+        preferences.putInt("rotation", rotationSetting);
+        preferences.end();
+        showFeedbackAndReturn("Rotation Saved!", ST77XX_GREEN, 1000);
+      }
+    );
+    return;
+  }
+  // WIFI AP
+  if (targetItem.content == "SYSTEM_TOGGLE_WIFI") {
+    handleHoldToggle("TUNING WIFI AP", wifiEnabled,
+      [](bool state) {
+        wifiEnabled = state;
+        updateRadioMenuTexts();
+      },
+      [](bool state) {
+        wifiEnabled = !state; 
+        setWiFiState(state);  
+        showFeedbackAndReturn(state ? "WiFi AP ON!" : "WiFi AP OFF!", state ? ST77XX_GREEN : ST77XX_RED, 1000);
+      }
+    );
+    return;
+  }
+  // BLE
+  if (targetItem.content == "SYSTEM_TOGGLE_BLE") {
+    handleHoldToggle("TUNING BLUETOOTH BLE", bleEnabled,
+      [](bool state) {
+        bleEnabled = state;
+        updateRadioMenuTexts();
+      },
+      [](bool state) {
+        bleEnabled = !state;
+        setBLEState(state);
+        showFeedbackAndReturn(state ? "Bluetooth ON!" : "Bluetooth OFF!", state ? ST77XX_GREEN : ST77XX_RED, 1000);
+      }
+    );
+    return;
+  }
+  // LINK MODE
+  if (targetItem.content == "SYSTEM_TOGGLE_LINK") {
+    String labels[3] = {"[OFF]", "[CONTROLLER]", "[RECEIVER]"};
+    uint16_t colors[3] = {ST77XX_RED, ST77XX_CYAN, ST77XX_GREEN};
+    handleHoldCycle("TUNING WIRELESS LINK", remoteLinkMode, 3, labels, colors,
+      [](int state) {
+        remoteLinkMode = state;
+        updateRadioMenuTexts();
+      },
+      [](int state) {
+        remoteLinkMode = state;
+        wifiEnabled = false;
+        bleEnabled = false;
+        preferences.begin("system", false);
+        preferences.putBool("wifi_on", false);
+        preferences.putBool("ble_on", false);
+        preferences.putInt("link_mode", remoteLinkMode);
+        preferences.end();
+        
+        updateRadioMenuTexts();
+        pendingRebootTime = millis() + 4000; 
+        resetScroll();
+        renderDisplay();
+      }
+    );
+    return;
+  }
+  // SAVE FOLDER
+  if (targetItem.content == "SYSTEM_TOGGLE_SAVE_FOLDER") {
+    handleHoldToggle("TUNING MEMORY FOLDER", saveFolderEnabled,
+      [](bool state) {
+        saveFolderEnabled = state;
+        updateRadioMenuTexts();
+      },
+      [](bool state) {
+        saveFolderEnabled = !state;
+        setSaveFolderState(state);
+        showFeedbackAndReturn(state ? "Folder Memory ON!" : "Folder Memory OFF!", state ? ST77XX_GREEN : ST77XX_RED, 1000);
+      }
+    );
+    return;
+  }
+  // DIAGNOSTICS
+  if (targetItem.content == "SYSTEM_TOGGLE_BOOT_DIAG") {
+    handleHoldToggle("TUNING DIAGNOSTICS", bootDiagEnabled,
+      [](bool state) {
+        bootDiagEnabled = state;
+        updateRadioMenuTexts();
+      },
+      [](bool state) {
+        bootDiagEnabled = state;
+        preferences.begin("system", false);
+        preferences.putBool("boot_diag", bootDiagEnabled);
+        preferences.end();
+        showFeedbackAndReturn("Diags Saved!", ST77XX_GREEN, 1000);
+      }
+    );
+    return;
+  }
+  // PIN PROTECTION
+  if (targetItem.content == "SYSTEM_TOGGLE_PIN") {
+    if (!pinEnabled) {
+      isEnablingPinProtection = true;
+      isDeviceLocked = true;
+      activeDigitIndex = 0;
+      enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+      renderLockScreen();
+    } else {
+      handleHoldToggle("TUNING PIN PROTECTION", pinEnabled,
+        [](bool state) {
+          pinEnabled = state;
+          updateRadioMenuTexts();
+        },
+        [](bool state) {
+          pinEnabled = state;
+          saveSecuritySettings();
+          showFeedbackAndReturn("PIN Protection OFF!", ST77XX_RED, 1000);
+        }
+      );
+    }
+    return;
+  }
+  // BYPASS MODE (Tuning Handler adicionado para corrigir o bypass de segurança)
+  if (targetItem.content == "SYSTEM_TOGGLE_BYPASS") {
+    String labels[4] = {"[OFF]", "[GRACE]", "[BLE ONLY]", "[USB ONLY]"};
+    uint16_t colors[4] = {ST77XX_RED, ST77XX_YELLOW, ST77XX_CYAN, ST77XX_GREEN};
+    handleHoldCycle("TUNING BYPASS MODE", bypassMode, 4, labels, colors,
+      [](int state) {
+        bypassMode = state;
+        updateRadioMenuTexts();
+      },
+      [](int state) {
+        bypassMode = state;
+        saveSecuritySettings();
+        showFeedbackAndReturn("Bypass Configured!", ST77XX_GREEN, 1000);
+      }
+    );
+    return;
+  }
+  // TYPING DELAY
+  if (targetItem.content == "SYSTEM_TOGGLE_TYPING_DELAY") {
+    handleHoldTuner("TUNING TYPING SPEED", globalTypingDelay, 1, 50, "ms", ST77XX_YELLOW,
+      [](int val) {
+        globalTypingDelay = val;
+        updateRadioMenuTexts();
+      },
+      [](int val) {
+        globalTypingDelay = val;
+        saveSecuritySettings();
+        showFeedbackAndReturn("Saved Speed: " + String(globalTypingDelay) + "ms", ST77XX_GREEN, 1000);
+      }
+    );
+    return;
+  }
+  // CHANGE PIN
+  if (targetItem.content == "SYSTEM_CHANGE_PIN") {
+    isRegisteringPin = true;
+    isDeviceLocked = true;
+    activeDigitIndex = 0;
+    enteredPin[0] = enteredPin[1] = enteredPin[2] = enteredPin[3] = 0;
+    renderLockScreen();
+    return;
+  }
+  // FACTORY WIPE
+  if (targetItem.content == "SYSTEM_VOLUNTARY_WIPE") {
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillScreen(ST77XX_BLACK);
+      tft.setCursor(5, 10);
+      tft.setTextColor(ST77XX_RED);
+      tft.setTextSize(1);
+      tft.println("!!! FACTORY WIPE !!!");
+      tft.setTextColor(ST77XX_WHITE);
+      tft.setCursor(5, 30);
+      tft.println("Hold button for 3s");
+      tft.println("to wipe everything.");
+      xSemaphoreGive(spiMutex);
+    }
+    
+    unsigned long startHold = millis();
+    bool success = false;
+    
+    while (digitalRead(BUTTON_PIN) == LOW) {
+      unsigned long elapsed = millis() - startHold;
+      if (elapsed >= 3000) {
+        success = true;
+        break;
+      }
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        tft.fillRect(5, 60, (elapsed * 150) / 3000, 8, ST77XX_RED);
+        xSemaphoreGive(spiMutex);
+      }
+      delay(50);
+    }
+    
+    if (success) {
+      drawMessageScreen("RESETTING MACROS...", ST77XX_RED);
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        myFS->remove(activeConfigPath);
+        xSemaphoreGive(spiMutex);
+      }
+      delay(1500);
+      ESP.restart(); 
+    } else {
+      showFeedbackAndReturn("Reset Aborted!", ST77XX_GREEN, 1000);
+    }
+    return;
+  }
+  // USB PENDRIVE (MSC): confirma, grava a flag e reinicia como pendrive
+  if (targetItem.content == "SYSTEM_USB_MSC") {
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      tft.fillScreen(ST77XX_BLACK);
+      tft.setCursor(5, 8);
+      tft.setTextColor(ST77XX_CYAN);
+      tft.setTextSize(1);
+      tft.println("ENTER PENDRIVE MODE?");
+      tft.setTextColor(ST77XX_WHITE);
+      tft.setCursor(5, 28);
+      tft.println("Keyboard will be OFF.");
+      tft.setCursor(5, 40);
+      tft.println("Hold 3s to confirm.");
+      xSemaphoreGive(spiMutex);
+    }
+
+    unsigned long startHold = millis();
+    bool success = false;
+
+    while (digitalRead(BUTTON_PIN) == LOW) {
+      unsigned long elapsed = millis() - startHold;
+      if (elapsed >= 3000) { success = true; break; }
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        tft.fillRect(5, 60, (elapsed * 150) / 3000, 8, ST77XX_CYAN);
+        xSemaphoreGive(spiMutex);
+      }
+      delay(50);
+    }
+
+    if (success) {
+      preferences.begin("system", false);
+      preferences.putBool("usb_msc", true);
+      preferences.end();
+
+      drawMessageScreen("ENTERING PENDRIVE...\nRebooting device...", ST77XX_CYAN, -1, 1);
+      delay(1200);
+      ESP.restart();
+    } else {
+      showFeedbackAndReturn("Cancelled", ST77XX_ORANGE, 1000);
+    }
+    return;
+  }
+
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setCursor(5, 10);
+    tft.setTextColor(ST77XX_YELLOW);
+    tft.setTextSize(1);
+    tft.println("Running Macro...");
+    tft.setCursor(5, tft.height() / 2 - 8);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setTextSize(2);
+    tft.print(targetItem.name);
+    xSemaphoreGive(spiMutex);
+  }
+
+  executeAction(targetItem.content);
+}
+
+#endif

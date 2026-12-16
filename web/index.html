@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>ESPKey BLE Controller</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    /* Estilos Globais e Variáveis de Cores Modernas */
+    :root {
+      --bg-main: #0f172a;
+      --bg-card: #1e293b;
+      --border-color: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-color: #4f46e5;
+      --accent-hover: #4338ca;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      margin: 0;
+      padding: 15px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    /* Cartões Modernos */
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+      box-sizing: border-box;
+    }
+
+    h2 {
+      margin-top: 0;
+      font-size: 20px;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h3 {
+      margin-top: 0;
+      font-size: 15px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Etiquetas/Badges de Status */
+    .badge-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 12px 0;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: bold;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+
+    .badge-status { background-color: #7f1d1d; color: #fca5a5; }
+    .badge-status.connected { background-color: #064e3b; color: #6ee7b7; }
+    .badge-cache { background-color: #1e3a8a; color: #93c5fd; }
+    .badge-cache.active { background-color: #064e3b; color: #6ee7b7; }
+
+    /* Inputs e Controles */
+    input[type='text'], textarea {
+      width: 100%;
+      background-color: #0f172a;
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 12px;
+      font-size: 15px;
+      border-radius: 8px;
+      box-sizing: border-box;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type='text']:focus, textarea:focus {
+      border-color: var(--accent-color);
+    }
+
+    /* Botões */
+    button {
+      padding: 12px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, transform 0.05s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .btn-connect {
+      background-color: var(--accent-color);
+      color: white;
+      width: 100%;
+      font-size: 15px;
+    }
+
+    .btn-connect:hover { background-color: var(--accent-hover); }
+
+    .btn-action {
+      background-color: #334155;
+      color: var(--text-main);
+    }
+    .btn-action:hover { background-color: #475569; }
+
+    .btn-danger {
+      background-color: #7f1d1d;
+      color: #fca5a5;
+    }
+    .btn-danger:hover { background-color: #991b1b; }
+
+    /* Atalhos de Teclado */
+    .btn-macro {
+      background-color: #1e293b;
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      width: 100%;
+      text-align: left;
+      padding: 12px 16px;
+      margin-bottom: 8px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+    /* Botões do Teclado Remoto */
+    .btn-special-key {
+      background-color: #334155;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      font-size: 11px;
+      font-weight: bold;
+      padding: 8px 2px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.1s ease, transform 0.05s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+
+    .btn-special-key:hover {
+      background-color: #475569;
+      border-color: #64748b;
+    }
+
+    .btn-special-key:active {
+      background-color: var(--accent-color);
+      transform: scale(0.95);
+    }
+
+    .btn-macro:hover {
+      background-color: #334155;
+      border-color: #475569;
+    }
+    /* Estilos do Touchpad Virtual */
+    .touchpad-container {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .trackpad-area {
+      display: flex;
+      width: 100%;
+      height: 220px;
+      background-color: #020617;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      touch-action: none; /* Impede o scroll natural do navegador */
+      position: relative;
+      overflow: hidden;
+    }
+
+    .touchpad-sensor {
+      flex: 8.5;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .scroll-sensor {
+      flex: 1.5;
+      height: 100%;
+      background-color: #0f172a;
+      border-left: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 18px;
+      user-select: none;
+    }
+
+    .mouse-buttons-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-mouse {
+      background-color: #334155;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      padding: 14px;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .btn-mouse:active {
+      background-color: var(--accent-color);
+    }
+
+    .slider-container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+
+    .slider {
+      flex: 1;
+      margin-left: 15px;
+      accent-color: var(--accent-color);
+    }
+    .section {
+      border-top: 1px solid var(--border-color);
+      margin-top: 18px;
+      padding-top: 16px;
+    }
+
+    /* Consoles e Codigos */
+    .console {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 11px;
+      background-color: #020617;
+      color: #10b981;
+      padding: 12px;
+      height: 120px;
+      overflow-y: auto;
+      text-align: left;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+    }
+
+    pre {
+      background-color: #020617;
+      color: #a855f7;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border: 1px solid var(--border-color);
+      text-align: left;
+    }
+
+    summary {
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: bold;
+      user-select: none;
+      outline: none;
+    }
+
+    summary:hover { color: var(--text-main); }
+  </style>
+  <script>
+    const SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const CHARACTERISTIC_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    const CHARACTERISTIC_TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+    let bleDevice = null;
+    let rxCharacteristic = null;
+    let txCharacteristic = null;
+    let lastLength = 0;
+    
+    let configBuffer = "";
+    let shortcutGlobalIndex = 0;
+    let syncTimeoutTimer = null;
+
+    // --- CONTROLE DE GESTOS DO TOUCHPAD ---
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+    let touchMoving = false;
+    let lastScrollY = 0;
+
+    // Buffer de Acumulação do Movimento (Evita engasgo de transmissão do BLE)
+    let lastMouseSend = 0;
+    let accumulatedDx = 0;
+    let accumulatedDy = 0;
+
+    function sendMouseCommand(payload) {
+      sendCommand("H:", payload);
+    }
+
+    function queueMouseMove(dx, dy) {
+      accumulatedDx += dx;
+      accumulatedDy += dy;
+
+      const now = Date.now();
+      // Envia os movimentos consolidados a cada 30 milissegundos (~33Hz)
+      // Excelente equilíbrio de fluidez visual e consumo nulo de banda RF
+      if (now - lastMouseSend > 30) { 
+        flushMouseMove();
+      }
+    }
+
+    function flushMouseMove() {
+      if (accumulatedDx !== 0 || accumulatedDy !== 0) {
+        sendMouseCommand(`M:${accumulatedDx},${accumulatedDy}`);
+        accumulatedDx = 0;
+        accumulatedDy = 0;
+        lastMouseSend = Date.now();
+      }
+    }
+
+
+    // Ouvintes de Toque do Touchpad Principal
+    document.addEventListener("DOMContentLoaded", () => {
+      const pad = document.getElementById("touchpad");
+      const scroll = document.getElementById("scroll_bar");
+      const sensitivityInput = document.getElementById("mouse_sensitivity");
+
+      // Toque Inicial no Touchpad
+      pad.addEventListener("touchstart", (e) => {
+        const touch = e.touches[0];
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
+        touchMoving = false;
+        e.preventDefault();
+      });
+
+      // Movimentação do Cursor
+      pad.addEventListener("touchmove", (e) => {
+        const touch = e.touches[0];
+        const sensitivity = parseFloat(sensitivityInput.value);
+
+        const dx = touch.clientX - lastTouchX;
+        const dy = touch.clientY - lastTouchY;
+
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
+
+        if (Math.abs(dx) > 0.4 || Math.abs(dy) > 0.4) {
+          touchMoving = true;
+        }
+
+        // Aplica o fator de escala de sensibilidade
+        const scaledDx = Math.round(dx * sensitivity);
+        const scaledDy = Math.round(dy * sensitivity);
+
+        if (scaledDx !== 0 || scaledDy !== 0) {
+          queueMouseMove(scaledDx, scaledDy);
+        }
+        e.preventDefault();
+      }, { passive: false });
+
+      // Fim do Toque (Tap curto simula clique esquerdo do mouse)
+      pad.addEventListener("touchend", (e) => {
+        if (!touchMoving) {
+          sendMouseCommand("C:L"); // Envia Clique Esquerdo Curto
+        }
+        e.preventDefault();
+      });
+
+      // Ouvintes da Barra de Scroll Direita
+      scroll.addEventListener("touchstart", (e) => {
+        const touch = e.touches[0];
+        lastScrollY = touch.clientY;
+        e.preventDefault();
+      });
+
+      scroll.addEventListener("touchmove", (e) => {
+        const touch = e.touches[0];
+        const dy = touch.clientY - lastScrollY;
+        
+        // Sensibilidade do scroll reduzida para conforto visual
+        if (Math.abs(dy) > 12) {
+          const scrollDirection = dy > 0 ? -1 : 1; // 1 = scroll up, -1 = scroll down
+          sendMouseCommand(`S:${scrollDirection}`);
+          lastScrollY = touch.clientY;
+        }
+        e.preventDefault();
+      }, { passive: false });
+
+      // Configuração dos Botões Físicos Inferiores (Pressione e Solte para poder arrastar pastas)
+      const btnLeft = document.getElementById("btn_mouse_left");
+      const btnRight = document.getElementById("btn_mouse_right");
+
+      btnLeft.addEventListener("touchstart", (e) => { sendMouseCommand("P:L:1"); e.preventDefault(); });
+      btnLeft.addEventListener("touchend", (e) => { sendMouseCommand("P:L:0"); e.preventDefault(); });
+
+      btnRight.addEventListener("touchstart", (e) => { sendMouseCommand("P:R:1"); e.preventDefault(); });
+      btnRight.addEventListener("touchend", (e) => { sendMouseCommand("P:R:0"); e.preventDefault(); });
+    });
+
+    function logToConsole(text) {
+      const consoleDiv = document.getElementById("debug_console");
+      if (consoleDiv) {
+        consoleDiv.innerHTML += `[${new Date().toLocaleTimeString()}] ${text}<br>`;
+        consoleDiv.scrollTop = consoleDiv.scrollHeight;
+      }
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Carrega a configuração pré-salva do Cache para dar carregamento imediato
+    function loadCachedConfig() {
+      const cached = localStorage.getItem("espkey_config");
+      const lblStatus = document.getElementById("lbl_sync_status");
+      const lblSize = document.getElementById("lbl_buffer_size");
+      const preJson = document.getElementById("pre_json_view");
+      const badgeCache = document.getElementById("badge_cache");
+
+      if (cached) {
+        try {
+          let parsedJson = JSON.parse(cached);
+          buildDynamicButtons(parsedJson);
+          
+          lblSize.innerText = cached.length;
+          preJson.innerText = JSON.stringify(parsedJson, null, 2);
+          lblStatus.innerHTML = "<span style='color: #22c55e;'>Loaded from Cache (Fast)</span>";
+          
+          badgeCache.innerText = "Cache: Active";
+          badgeCache.classList.add("badge-cache", "active");
+          
+          logToConsole("Loaded cached configuration. Buttons ready.");
+          return true; // Existe cache valido
+        } catch (e) {
+          logToConsole("Corrupted cache found. Cleared.");
+          localStorage.removeItem("espkey_config");
+        }
+      }
+      
+      badgeCache.innerText = "Cache: None";
+      badgeCache.classList.remove("active");
+      lblStatus.innerHTML = "<span style='color: #94a3b8;'>Not Synced Yet</span>";
+      return false; // Sem cache
+    }
+
+    // Conexao BLE nativa (Chrome Android / PC)
+    async function connectBLE() {
+      const statusDiv = document.getElementById("status");
+      statusDiv.innerHTML = "Searching for ESPKey...";
+      logToConsole("Initializing Bluetooth scanning...");
+      
+      try {
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'ESPKey_BLE_' }],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        statusDiv.innerHTML = "Connecting...";
+        logToConsole(`Target found: ${bleDevice.name}. Connecting...`);
+        const server = await bleDevice.gatt.connect();
+
+        statusDiv.innerHTML = "Locating Channels...";
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        rxCharacteristic = await service.getCharacteristic(CHARACTERISTIC_RX_UUID);
+        txCharacteristic = await service.getCharacteristic(CHARACTERISTIC_TX_UUID);
+
+        statusDiv.innerHTML = "Initializing Notifications...";
+        await txCharacteristic.startNotifications();
+        txCharacteristic.addEventListener('characteristicvaluechanged', handleNotifications);
+
+        logToConsole("BLE link connected. Validating device configuration...");
+        statusDiv.innerHTML = "Validating...";
+        statusDiv.className = "badge badge-status connected";
+        
+        document.getElementById("btn_connect").style.display = "none";
+        document.getElementById("controls").style.display = "block";
+
+        bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+        // Solicita o Hash de validação do arquivo de configuração do ESP32
+        await sendCommand("", "REQ_HASH");
+
+      } catch (error) {
+        console.error(error);
+        statusDiv.innerHTML = "Connection Failed";
+        statusDiv.className = "badge badge-status";
+        logToConsole(`Connection Error: ${error.message}`);
+      }
+    }
+
+    function onDisconnected() {
+      const statusDiv = document.getElementById("status");
+      statusDiv.innerHTML = "Disconnected";
+      statusDiv.className = "badge badge-status";
+      document.getElementById("btn_connect").style.display = "block";
+      document.getElementById("controls").style.display = "none";
+      logToConsole("Bluetooth connection lost.");
+    }
+
+    // Limpa o cache local e força um novo download vindo do ESP32 via BLE
+    async function forceConfigSync() {
+      if (!bleDevice || !bleDevice.gatt.connected) {
+        alert("Please connect BLE first!");
+        return;
+      }
+      logToConsole("Manual synchronization requested. Clearing cached hash...");
+      localStorage.removeItem("espkey_config_hash"); // Força a falha na comparação
+      await sendCommand("", "REQ_HASH");
+    }
+
+
+    async function requestConfigSync() {
+      if (!rxCharacteristic) return;
+      const statusDiv = document.getElementById("status");
+      const lblStatus = document.getElementById("lbl_sync_status");
+      
+      statusDiv.innerHTML = "Syncing...";
+      lblStatus.innerHTML = "<span style='color: #eab308;'>Sending REQ_CONFIG...</span>";
+      logToConsole("TX -> Requesting configuration file...");
+      
+      configBuffer = "";
+      await sendCommand("", "REQ_CONFIG");
+    }
+
+    // Tratamento Robusto de Notificacoes com Indices
+    function handleNotifications(event) {
+      const statusDiv = document.getElementById("status");
+      const lblSize = document.getElementById("lbl_buffer_size");
+      const lblStatus = document.getElementById("lbl_sync_status");
+      const preJson = document.getElementById("pre_json_view");
+      const badgeCache = document.getElementById("badge_cache");
+      
+      let value = event.target.value;
+      let decoder = new TextDecoder();
+      let msg = decoder.decode(value);
+      let cleanMsg = msg.trim();
+
+      if (cleanMsg.includes("PONG")) {
+        statusDiv.innerHTML = "Connected";
+        lblStatus.innerHTML = "<span style='color: #22c55e;'>GATT Link Active (PONG OK)</span>";
+        logToConsole("<span style='color: #22c55e;'>[PING TEST] Active bidirectional link! Received PONG from ESP32.</span>");
+        return;
+      }
+
+      if (cleanMsg.startsWith("HASH:")) {
+        remoteConfigHash = cleanMsg.substring(5);
+        logToConsole(`Received configuration integrity hash: ${remoteConfigHash}`);
+        
+        const cachedHash = localStorage.getItem("espkey_config_hash");
+        const cachedConfig = localStorage.getItem("espkey_config");
+        
+        if (cachedConfig && cachedHash === remoteConfigHash) {
+          try {
+            let parsedJson = JSON.parse(cachedConfig);
+            buildDynamicButtons(parsedJson);
+            
+            lblSize.innerText = cachedConfig.length;
+            preJson.innerText = JSON.stringify(parsedJson, null, 2);
+            lblStatus.innerHTML = "<span style='color: #22c55e;'>Loaded from Cache (Validated)</span>";
+            
+            badgeCache.innerText = "Cache: Validated";
+            badgeCache.classList.add("badge-cache", "active");
+            
+            statusDiv.innerHTML = "Connected";
+            logToConsole("<span style='color: #22c55e;'>Cache verified successfully. No sync required.</span>");
+          } catch (e) {
+            logToConsole("Corrupted cache parsing failed. Requesting full sync...");
+            requestConfigSync();
+          }
+        } else {
+          logToConsole("Cache mismatch or not found. Syncing config from device...");
+          requestConfigSync();
+        }
+        return;
+      }
+
+      if (cleanMsg.includes("CFG_START")) {
+        configBuffer = "";
+        statusDiv.innerHTML = "Syncing...";
+        lblStatus.innerHTML = "<span style='color: #0284c7;'>Transferring...</span>";
+        lblSize.innerText = "0";
+        preJson.innerText = "Receiving bytes...";
+        logToConsole("=== START OF BLE TRANSMISSION ===");
+        
+        clearTimeout(syncTimeoutTimer);
+        syncTimeoutTimer = setTimeout(() => {
+          statusDiv.innerHTML = "Connected";
+          lblStatus.innerHTML = "<span style='color: #ef4444;'>Timed Out</span>";
+          logToConsole("Error: Sync timed out.");
+        }, 5000);
+      } 
+      else if (cleanMsg.indexOf("CFG_PART:") !== -1) {
+        let indexMarker = cleanMsg.indexOf("CFG_PART:");
+        let part = cleanMsg.substring(indexMarker + 9); 
+        configBuffer += part;
+        
+        lblSize.innerText = configBuffer.length;
+        preJson.innerText = configBuffer;
+        
+        clearTimeout(syncTimeoutTimer);
+        syncTimeoutTimer = setTimeout(() => {
+          statusDiv.innerHTML = "Connected";
+          lblStatus.innerHTML = "<span style='color: #ef4444;'>Interrupted</span>";
+          logToConsole("Error: Sync interrupted.");
+        }, 5000);
+      } 
+      else if (cleanMsg.includes("CFG_END")) {
+        clearTimeout(syncTimeoutTimer);
+        statusDiv.innerHTML = "Connected";
+        lblSize.innerText = configBuffer.length;
+        logToConsole("=== END OF BLE TRANSMISSION ===");
+        
+        try {
+          let parsedJson = JSON.parse(configBuffer);
+          buildDynamicButtons(parsedJson);
+          
+          // Salva com sucesso no Cache Local do Navegador
+          localStorage.setItem("espkey_config", configBuffer);
+          
+          preJson.innerText = JSON.stringify(parsedJson, null, 2);
+          lblStatus.innerHTML = "<span style='color: #22c55e;'>Success (Synced & Cached)</span>";
+          
+          badgeCache.innerText = "Cache: Active";
+          badgeCache.classList.add("badge-cache", "active");
+          
+          logToConsole("Configuration successfully updated & stored locally.");
+        } catch (e) {
+          console.error("JSON Error:", e);
+          preJson.innerText = configBuffer; 
+          lblStatus.innerHTML = "<span style='color: #ef4444;'>Syntax Error in JSON</span>";
+          logToConsole(`Error: Invalid JSON syntax. Msg: ${e.message}`);
+        }
+      }
+      else if (cleanMsg.includes("CFG_ERROR")) {
+        clearTimeout(syncTimeoutTimer);
+        statusDiv.innerHTML = "Connected";
+        lblStatus.innerHTML = "<span style='color: #ef4444;'>ESP32 Read Error</span>";
+        preJson.innerText = "Error reading config.json on ESP32 LittleFS.";
+        logToConsole("ESP32 reported system error during LittleFS read.");
+      }
+    }
+
+    function buildDynamicButtons(parsedJson) {
+      shortcutGlobalIndex = 0;
+      const container = document.getElementById("shortcuts_container");
+      container.innerHTML = buildShortcutsHTML_JS(parsedJson);
+    }
+
+    function buildShortcutsHTML_JS(obj) {
+      let html = "";
+      for (let key in obj) {
+        // Se o valor for um objeto, trata-se de uma pasta (recursivo)
+        if (typeof obj[key] === 'object' && obj[key] !== null && !Array.isArray(obj[key])) {
+          html += `<details style="margin-bottom: 8px; border: 1px solid var(--border-color); border-radius: 8px; background: #0f172a;">`;
+          html += `<summary style="font-weight: bold; cursor: pointer; padding: 12px; color: #a5b4fc; outline: none;">📁 ${key}</summary>`;
+          html += `<div style="padding: 10px; background: #1e293b; border-top: 1px solid var(--border-color);">`;
+          html += buildShortcutsHTML_JS(obj[key]);
+          html += `</div>`;
+          html += `</details>`;
+        } else {
+          // Se for um valor simples (número), trata-se de um atalho onde o valor é o DB_ID
+          let dbId = obj[key];
+          html += `<button class='btn-macro' onclick='triggerMacro(${dbId})'>⚡ ${key}</button>`;
+        }
+      }
+      return html;
+    }
+
+    async function sendCommand(prefix, payload) {
+      if (!rxCharacteristic) return;
+      try {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(prefix + payload);
+        
+        // Se for comando de mouse ou digitação em tempo real, envia SEM confirmação (Ultra Rápido)
+        if (prefix === "H:" || prefix === "T:") {
+          await rxCharacteristic.writeValueWithoutResponse(data);
+        } else {
+          // Mantém envio padrão com confirmação para comandos críticos como sincronismo
+          await rxCharacteristic.writeValue(data);
+        }
+      } catch (error) {
+        console.error("TX Error:", error);
+      }
+    }
+
+
+    function handleTyping(input) {
+      let text = input.value;
+      if (text.length > lastLength) {
+        let newChar = text.substring(lastLength);
+        sendCommand("T:", newChar);
+      } else if (text.length < lastLength) {
+        sendCommand("K:", "BACKSPACE");
+      }
+      lastLength = text.length;
+    }
+
+    function sendEnter() {
+      sendCommand("K:", "KEY_RETURN");
+      document.getElementById("ble_input").value = "";
+      lastLength = 0;
+    }
+
+    function triggerMacro(dbId) {
+      // Envia apenas o ID numérico (ex: "M:2")
+      sendCommand("M:", dbId.toString());
+      logToConsole(`TX Macro ID -> ${dbId}`);
+    }
+
+    function sendSpecialKey(keyName) {
+      sendCommand("K:", keyName);
+      logToConsole(`TX Special Key -> ${keyName}`);
+    }
+
+    async function sendPingTest() {
+      const lblStatus = document.getElementById("lbl_sync_status");
+      lblStatus.innerHTML = "<span style='color: #eab308;'>Sending PING...</span>";
+      logToConsole("TX -> Sending PING test...");
+      await sendCommand("", "PING");
+    }
+
+    // Carrega o cache assim que a pagina e aberta, mesmo offline e desconectada
+    window.onload = function() {
+      loadCachedConfig();
+    };
+  </script>
+</head>
+<body>
+  <div class="container">
+    
+    <!-- CARD DE CONEXÃO -->
+    <div class="card">
+      <h2>⚡ ESPKey BLE Controller</h2>
+      <div class="badge-container">
+        <span id="status" class="badge badge-status">Disconnected</span>
+        <span id="badge_cache" class="badge badge-cache">Cache: None</span>
+      </div>
+      
+      <button id="btn_connect" class="btn-connect" onclick="connectBLE()">🔌 Connect via Bluetooth</button>
+    </div>
+
+    <!-- CONTROLES (SÓ APARECEM APÓS CONECTAR) -->
+    <div id="controls" style="display: none;">
+      
+      <!-- CONTROLES DE SINCRONISMO -->
+      <div class="card">
+        <h3>Synchronize Device</h3>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn-action" style="flex: 1;" onclick="forceConfigSync()">🔄 Force Sync Config</button>
+          <button class="btn-action" style="flex: 1;" onclick="sendPingTest()">⚡ Ping Test</button>
+        </div>
+      </div>
+
+      <!-- DIGITAÇÃO DIRETA -->
+      <!-- DIGITAÇÃO DIRETA COM PAINEL DE TECLADO REMOTO -->
+      <div class="card">
+        <h3>Direct Input Routing</h3>
+        <input type="text" id="ble_input" oninput="handleTyping(this)" placeholder="Begin typing here...">
+        <button class="btn-action" onclick="sendEnter()" style="width:100%; margin-top:8px;">Press ENTER</button>
+        
+        <!-- Gaveta Retrátil de Teclas Especiais -->
+        <details style="margin-top: 14px; border-top: 1px solid var(--border-color); padding-top: 10px;">
+          <summary style="font-size: 13px; color: var(--text-muted); font-weight: bold;">⌨️ Show Keypad Controls</summary>
+          
+          <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px;">
+            
+            <!-- Grupo 1: Modificadores do Sistema -->
+            <div>
+              <span style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 4px; text-transform: uppercase;">Modifiers</span>
+              <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_LEFT_CTRL')">CTRL</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_LEFT_SHIFT')">SHIFT</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_LEFT_ALT')">ALT</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_LEFT_GUI')">WIN</button>
+              </div>
+            </div>
+
+            <!-- Grupo 2: Sistema e Navegação Básica -->
+            <div>
+              <span style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 4px; text-transform: uppercase;">System Keys</span>
+              <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_ESC')">ESC</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_TAB')">TAB</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_DELETE')">DEL</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_BACKSPACE')">BACK</button>
+              </div>
+            </div>
+
+            <!-- Grupo 3: Setas de Direção e Espaço -->
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <div style="flex: 1.3;">
+                <span style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 4px; text-transform: uppercase;">Arrow Keys</span>
+                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+                  <button class="btn-special-key" onclick="sendSpecialKey('KEY_LEFT_ARROW')">◀</button>
+                  <button class="btn-special-key" onclick="sendSpecialKey('KEY_DOWN_ARROW')">▼</button>
+                  <button class="btn-special-key" onclick="sendSpecialKey('KEY_UP_ARROW')">▲</button>
+                  <button class="btn-special-key" onclick="sendSpecialKey('KEY_RIGHT_ARROW')">▶</button>
+                </div>
+              </div>
+              
+              <div style="flex: 1;">
+                <span style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 4px; text-transform: uppercase;">Spacebar</span>
+                <button class="btn-special-key" style="width: 100%;" onclick="sendSpecialKey(' ')">SPACE</button>
+              </div>
+            </div>
+
+            <!-- Grupo 4: Teclas de Função F1 a F12 -->
+            <div>
+              <span style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 4px; text-transform: uppercase;">Function Keys (F1 - F12)</span>
+              <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F1')">F1</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F2')">F2</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F3')">F3</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F4')">F4</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F5')">F5</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F6')">F6</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F7')">F7</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F8')">F8</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F9')">F9</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F10')">F10</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F11')">F11</button>
+                <button class="btn-special-key" onclick="sendSpecialKey('KEY_F12')">F12</button>
+              </div>
+            </div>
+
+          </div>
+        </details>
+      </div>
+
+      <!-- TOUCHPAD VIRTUAL INTEGRADO -->
+      <div class="card">
+        <h3>Touchpad & Mouse</h3>
+        
+        <details id="details_touchpad" style="margin-top: 8px;">
+          <summary style="font-size: 13px; color: var(--text-muted); font-weight: bold;">🖱️ Open Virtual Trackpad</summary>
+          
+          <div class="touchpad-container">
+            
+            <!-- Controle de Sensibilidade -->
+            <div class="slider-container">
+              <span>Sensitivity:</span>
+              <input type="range" id="mouse_sensitivity" class="slider" min="0.5" max="3" step="0.1" value="1.2">
+            </div>
+
+            <!-- Área de Toque Híbrida (Trackpad + Scroll Bar) -->
+            <div class="trackpad-area">
+              <div id="touchpad" class="touchpad-sensor">Tap or drag finger to move</div>
+              <div id="scroll_bar" class="scroll-sensor">↕</div>
+            </div>
+
+            <!-- Botões de Clique Físico Inferiores -->
+            <div class="mouse-buttons-grid">
+              <button id="btn_mouse_left" class="btn-mouse">LEFT CLICK</button>
+              <button id="btn_mouse_right" class="btn-mouse">RIGHT CLICK</button>
+            </div>
+
+          </div>
+        </details>
+      </div>
+
+      <!-- SHORTCUTS DINÂMICOS -->
+      <div class="card">
+        <h3>My Shortcuts</h3>
+        <div id="shortcuts_container">
+          <p style="color: var(--text-muted); text-align: center;">Ready to trigger.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- INFORMAÇÕES DE SINCRONISMO E DEPURAÇÃO (Sempre visiveis se houver cache) -->
+    <div class="card">
+      <h3>BLE Sync Stats</h3>
+      <div style="font-size: 13px; line-height: 1.6; color: var(--text-muted); margin-bottom: 12px;">
+        <div><strong>Total Size:</strong> <span id="lbl_buffer_size" style="color: var(--text-main); font-weight: bold;">0</span> characters</div>
+        <div><strong>Validation:</strong> <span id="lbl_sync_status" style="font-weight: bold;">Not Synced</span></div>
+      </div>
+      
+      <details style="margin-bottom: 12px;">
+        <summary>📁 Show Synced JSON Code</summary>
+        <pre id="pre_json_view" style="margin-top: 8px;">No data synced yet.</pre>
+      </details>
+    </div>
+
+    <!-- CONSOLE DO SISTEMA -->
+    <div class="card">
+      <h3>System Debug Console</h3>
+      <div id="debug_console" class="console">[Ready]</div>
+    </div>
+
+  </div>
+</body>
+</html>
