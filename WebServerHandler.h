@@ -241,6 +241,20 @@ void handleSave(AsyncWebServerRequest *request) {
   request->send(500, "text/plain", "Error: Failed to write configuration file.");
 }
 
+// Senha do WiFi deste aparelho: sorteada uma vez e guardada na NVS. Letras minusculas
+// e numeros sem os parecidos (0/o, 1/l/i), para digitar facil no celular.
+void loadOrCreateWifiPassword() {
+  preferences.begin("system", false);
+  wifiPassword = preferences.getString("wifi_pass", "");
+  if (wifiPassword.length() < 8) {
+    static const char alphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";
+    wifiPassword = "";
+    for (int i = 0; i < 8; i++) wifiPassword += alphabet[esp_random() % (sizeof(alphabet) - 1)];
+    preferences.putString("wifi_pass", wifiPassword);
+  }
+  preferences.end();
+}
+
 void setupWiFiAndServer() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA); 
@@ -249,7 +263,7 @@ void setupWiFiAndServer() {
   sprintf(suffix, "%02X%02X", mac[4], mac[5]);
   activeSSID = String(WIFI_SSID_PREFIX) + "_" + String(suffix);
 
-  WiFi.softAP(activeSSID.c_str(), WIFI_PASSWORD);
+  WiFi.softAP(activeSSID.c_str(), wifiPassword.c_str());
   WiFi.setSleep(false);
   dnsServer.start(53, "*", WiFi.softAPIP());
 

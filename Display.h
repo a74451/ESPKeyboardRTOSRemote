@@ -6,6 +6,9 @@
 #include "ActionEngine.h" // Inclui o processador de automações
 #include <WiFi.h>
 #include <functional> // Suporte nativo a expressões lambda de alta performance
+#include "qrcode.h"   // gerador de QR code do ESP-IDF (vem com o core esp32)
+
+extern volatile bool linkScreenDirty; // ClipboardBridge.h: pede redesenho do status do RECEIVER
 
 void handleHoldToggle(String title, bool initialState, std::function<void(bool)> onStep, std::function<void(bool)> onRelease);
 void handleHoldCycle(String title, int initialState, int maxStates, const String* labels, const uint16_t* colors, std::function<void(int)> onStep, std::function<void(int)> onRelease);
@@ -444,20 +447,163 @@ void renderProfileList() {
 
 void renderReceiverScreen() {
   if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-    drawBaseScreenLayout("[ REMOTE RECEIVER ]", ST77XX_GREEN);
-    
-    tft.setTextColor(ST77XX_WHITE);
-    tft.setCursor(5, 26);
-    tft.setTextSize(1);
-    tft.println("Headless Mode Active.");
-    tft.setCursor(5, 38);
-    tft.println("Listening for ESP-NOW...");
-    
+    drawBaseScreenLayout("LINK: RECEIVER", ST77XX_GREEN);
     tft.setTextColor(ST77XX_ORANGE);
     tft.setCursor(5, tft.height() - 11);
-    tft.println("Hold button 3s to EXIT.");
+    tft.println("Hold: options");
     xSemaphoreGive(spiMutex);
   }
+  linkScreenDirty = true; // o status (par, contagem, etapa) e desenhado pela linkTask
+}
+
+// --- WIFI: nome da rede, senha e QR code para o celular entrar direto ---
+static int qrX0 = 0, qrY0 = 0, qrScale = 2;
+static void drawQrOnTft(esp_qrcode_handle_t qr) {
+  int n = esp_qrcode_get_size(qr);
+  int side = (n + 4) * qrScale;  // 2 modulos de margem branca de cada lado
+  tft.fillRect(qrX0, qrY0, side, side, ST77XX_WHITE);
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++)
+      if (esp_qrcode_get_module(qr, x, y))
+        tft.fillRect(qrX0 + (x + 2) * qrScale, qrY0 + (y + 2) * qrScale, qrScale, qrScale, ST77XX_BLACK);
+}
+
+void showWifiInfoScreen() {
+  isTuningSetting = true;  // a rolagem do menu nao desenha por cima
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) != pdTRUE) { isTuningSetting = false; return; }
+  tft.fillScreen(ST77XX_BLACK);
+  tft.setTextWrap(false);
+  tft.setTextSize(1);
+  int W = tft.width(), H = tft.height();
+  bool landscape = W >= H;
+
+  if (!wifiEnabled) {
+    tft.setCursor(5, 10);
+    tft.setTextColor(ST77XX_RED);
+    tft.println("WiFi is OFF");
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(5, 26);
+    tft.println("Turn it on first:");
+    tft.setCursor(5, 38);
+    tft.println("System > WiFi");
+    tft.setCursor(5, 50);
+    tft.print("Pass: ");
+    tft.setTextColor(ST77XX_CYAN);
+    tft.print(wifiPassword);
+  } else {
+    // QR no formato que a camera do celular entende ("Entrar na rede")
+    String payload = "WIFI:T:WPA;S:" + activeSSID + ";P:" + wifiPassword + ";;";
+    qrScale = 2;
+    int side = 33 * qrScale; // versao 3 (29 modulos) + margem
+    qrX0 = landscape ? 2 : (W - side) / 2;
+    qrY0 = landscape ? (H - side) / 2 : 2;
+    esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
+    cfg.display_func = drawQrOnTft;
+    cfg.max_qrcode_version = 4;
+    cfg.qrcode_ecc_level = ESP_QRCODE_ECC_LOW;
+    esp_qrcode_generate(&cfg, payload.c_str());
+
+    int tx = landscape ? side + 8 : 4;
+    int ty = landscape ? 4 : side + 8;
+    tft.setTextColor(ST77XX_YELLOW);
+    tft.setCursor(tx, ty);      tft.print("WIFI");
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(tx, ty + 12); tft.print(activeSSID);
+    tft.setCursor(tx, ty + 26); tft.print("Password:");
+    tft.setTextColor(ST77XX_CYAN);
+    tft.setCursor(tx, ty + 36); tft.print(wifiPassword);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(tx, ty + 50); tft.print(PORTAL_IP_STR);
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(tx, ty + 64); tft.print("Press: back");
+  }
+  xSemaphoreGive(spiMutex);
+
+  // Fica na tela ate um toque no botao (ou 2 minutos)
+  while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
+  vTaskDelay(pdMS_TO_TICKS(100));
+  unsigned long start = millis();
+  while (digitalRead(BUTTON_PIN) == HIGH && millis() - start < 120000) vTaskDelay(pdMS_TO_TICKS(20));
+  while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
+  vTaskDelay(pdMS_TO_TICKS(100));
+  xSemaphoreTake(buttonSemaphore, 0);
+  isTuningSetting = false;
+  resetScroll();
+  renderDisplay();
+}
+
+// --- LINK: pareamento com o outro ESP (mostra o codigo de conferencia) ---
+static void runLinkPairingScreen() {
+  while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));  // espera soltar
+  vTaskDelay(pdMS_TO_TICKS(100));
+  xSemaphoreTake(buttonSemaphore, 0);
+
+  isTuningSetting = true;  // a tela e desta rotina (o status do RECEIVER espera)
+  linkStartPairing();
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout("PAIR LINK", ST77XX_YELLOW);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(5, 22); tft.println("Now choose PAIR on");
+    tft.setCursor(5, 32); tft.println("the other ESP too.");
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(5, tft.height() - 11); tft.println("Press: cancel");
+    xSemaphoreGive(spiMutex);
+  }
+
+  unsigned long start = millis();
+  long lastLeft = -1;
+  while (true) {
+    int st = linkPairStatus();
+    if (st == 2) {
+      char code[8];
+      snprintf(code, sizeof(code), "%04u", linkPairCode());
+      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+        drawBaseScreenLayout("PAIRED!", ST77XX_GREEN);
+        tft.setTextColor(ST77XX_WHITE);
+        tft.setCursor(5, 22); tft.print("Code (same on both):");
+        tft.setTextSize(2);
+        tft.setTextColor(ST77XX_GREEN);
+        tft.setCursor(5, 36); tft.print(code);
+        tft.setTextSize(1);
+        tft.setTextColor(ST77XX_ORANGE);
+        tft.setCursor(5, tft.height() - 11); tft.println("Press: OK");
+        xSemaphoreGive(spiMutex);
+      }
+      unsigned long t = millis();
+      while (digitalRead(BUTTON_PIN) == HIGH && millis() - t < 8000) vTaskDelay(pdMS_TO_TICKS(20));
+      while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
+      break;
+    }
+    if (st == 3 || millis() - start > 35000) {
+      linkCancelPairing();
+      drawMessageScreen("No ESP answered.\nDo PAIR on both\nwithin 30 s.", ST77XX_RED, -1, 1);
+      delay(2500);
+      break;
+    }
+    if (digitalRead(BUTTON_PIN) == LOW) {
+      linkCancelPairing();
+      while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
+      drawMessageScreen("Pairing cancelled", ST77XX_ORANGE, -1, 1);
+      delay(1000);
+      break;
+    }
+    long left = 30 - (long)(millis() - start) / 1000;
+    if (left != lastLeft && xSemaphoreTake(spiMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+      lastLeft = left;
+      tft.fillRect(0, 44, tft.width(), 12, ST77XX_BLACK);
+      tft.setCursor(5, 46);
+      tft.setTextColor(ST77XX_YELLOW);
+      tft.printf("Searching... %lds", left < 0 ? 0 : left);
+      xSemaphoreGive(spiMutex);
+    }
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  vTaskDelay(pdMS_TO_TICKS(100));
+  xSemaphoreTake(buttonSemaphore, 0);
+  isTuningSetting = false;
+  resetScroll();
+  if (remoteLinkMode == LINK_MODE_RECEIVER) renderReceiverScreen();
+  else renderDisplay();
 }
 
 // Retorna a cor com destaque especial para a pasta de configurações
@@ -643,6 +789,14 @@ void renderDisplay() {
           tft.print("Hold: PC downloads agent");
         } else if (item.content == "SYSTEM_AGENT_OFFLINE") {
           tft.print("Hold: Type agent from SD");
+        } else if (item.content == "SYSTEM_KB_LAYOUT") {
+          tft.print("Hold: Choose PC layout");
+        } else if (item.content == "SYSTEM_WIFI_INFO") {
+          tft.print("Hold: Show WiFi password");
+        } else if (item.content == "SYSTEM_LINK_PAIR") {
+          tft.print("Hold: Pair with other ESP");
+        } else if (remoteLinkMode == LINK_MODE_CONTROLLER) {
+          tft.print("Hold: Send to receiver");
         } else {
           tft.print("Hold: Run Macro");
         }
@@ -667,6 +821,12 @@ void renderDisplay() {
     int activeConns = WiFi.softAPgetStationNum();
     String radioStatus = wifiEnabled ? "W:" + String(activeConns) : "W:OFF";
     radioStatus += bleEnabled ? " B:ON" : " B:OFF";
+    if (remoteLinkMode == LINK_MODE_CONTROLLER) {
+      char lk[16];
+      if (linkIsPaired()) snprintf(lk, sizeof(lk), "LNK #%04u", linkPairCode());
+      else snprintf(lk, sizeof(lk), "LNK:NO PAIR");
+      radioStatus = lk;
+    }
     if (pendingRebootTime > 0) {
       radioStatus += " [APPLY]";
     } else {
@@ -770,6 +930,9 @@ void executeShortClick() {
     return;
   }
 
+  // RECEIVER nao tem menu: o toque curto nao faz nada (as opcoes ficam no segurar)
+  if (remoteLinkMode == LINK_MODE_RECEIVER) { linkScreenDirty = true; return; }
+
   if (currentVisibleItems.empty()) return;
   selectedIndex = (selectedIndex + 1) % currentVisibleItems.size();
   resetScroll(); 
@@ -836,15 +999,24 @@ void executeLongClick() {
     return;
   }
 
+  // RECEIVER: segurando, as opcoes passam (BACK -> PAIR -> EXIT); soltando, vale a da tela.
   if (remoteLinkMode == LINK_MODE_RECEIVER && !isDeviceLocked) {
-    remoteLinkMode = LINK_MODE_OFF;
-    preferences.begin("system", false);
-    preferences.putInt("link_mode", remoteLinkMode);
-    preferences.end();
-    
-    showFeedbackAndReturn("Exiting Link...", ST77XX_RED, 1200);
-    delay(500);
-    ESP.restart(); 
+    static const String labels[3] = {"[ BACK ]", "[ PAIR ]", "[ EXIT LINK ]"};
+    static const uint16_t colors[3] = {ST77XX_WHITE, ST77XX_YELLOW, ST77XX_RED};
+    int chosen = 0;
+    handleHoldCycle("RELEASE TO CHOOSE", -1, 3, labels, colors,
+      [](int) {},
+      [&chosen](int state) { chosen = state; });
+    if (chosen == 1) { runLinkPairingScreen(); return; }
+    if (chosen == 2) {
+      preferences.begin("system", false);
+      preferences.putInt("link_mode", LINK_MODE_OFF);
+      preferences.end();
+      drawMessageScreen("Exiting link...\nRestarting...", ST77XX_ORANGE, -1, 1);
+      delay(1200);
+      ESP.restart();
+    }
+    renderReceiverScreen();
     return;
   }
   
@@ -1065,28 +1237,34 @@ void executeLongClick() {
     return;
   }
 
-  // --- INTERCEPTAÇÃO DE EXECUÇÃO DO MODO CONTROLLER (ESP-NOW) ---
+  // --- MODO CONTROLLER: a macro vai para o RECEIVER pareado e espera a confirmacao ---
   if (remoteLinkMode == LINK_MODE_CONTROLLER && !targetItem.content.startsWith("SYSTEM_")) {
+    int r = linkSend(targetItem.content);
+    if (r == 1) { showFeedbackAndReturn("NOT PAIRED!\nSystem Config >\nPair Link", ST77XX_RED, 2500); return; }
+    if (r == 2) { showFeedbackAndReturn("LINK NOT READY\nRestart the ESP", ST77XX_RED, 2000); return; }
     if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-      tft.fillScreen(ST77XX_BLACK);
-      tft.setCursor(5, 20);
-      tft.setTextColor(ST77XX_CYAN);
-      tft.println("LINK TRANSMITTING...");
-      tft.setCursor(5, 40);
+      drawBaseScreenLayout("LINK: SENDING", ST77XX_CYAN);
       tft.setTextColor(ST77XX_WHITE);
-      tft.println(targetItem.name);
+      tft.setCursor(5, 24);
+      tft.print(targetItem.name);
       xSemaphoreGive(spiMutex);
     }
-    
-    // Transmissão via ESP-NOW para o receptor associado
-    esp_err_t result = esp_now_send(broadcastAddress, (uint8_t*)targetItem.content.c_str(), targetItem.content.length());
-    
-    delay(600);
-    if (result == ESP_OK) {
-      showFeedbackAndReturn("SENT SUCCESS!", ST77XX_GREEN, 1000);
-    } else {
-      showFeedbackAndReturn("SEND FAILED!", ST77XX_RED, 1000);
+    unsigned long t0 = millis();
+    int dots = 0;
+    while (linkTxStatus() == 1 && millis() - t0 < 8000) {
+      if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+        tft.fillRect(0, 40, tft.width(), 10, ST77XX_BLACK);
+        tft.setCursor(5, 40);
+        tft.setTextColor(ST77XX_CYAN);
+        tft.print("Waiting receiver");
+        for (int i = 0; i < dots % 4; i++) tft.print('.');
+        xSemaphoreGive(spiMutex);
+      }
+      dots++;
+      vTaskDelay(pdMS_TO_TICKS(150));
     }
+    if (linkTxStatus() == 2) showFeedbackAndReturn("DELIVERED!\nReceiver is running it", ST77XX_GREEN, 1200);
+    else showFeedbackAndReturn("NO REPLY!\nReceiver off, locked\nor not paired?", ST77XX_RED, 2500);
     return;
   }
 
@@ -1124,14 +1302,30 @@ void executeLongClick() {
     queueAgentOffline();
     return;
   }
-  // KEYBOARD LAYOUT (cicla US <-> BR, salva na NVS)
+  // KEYBOARD LAYOUT: segurando, os layouts passam; soltando, fica o da tela (salvo na NVS)
   if (targetItem.content == "SYSTEM_KB_LAYOUT") {
-    activeLayout = (activeLayout == LAYOUT_US) ? LAYOUT_BR : LAYOUT_US;
-    preferences.begin("system", false);
-    preferences.putInt("kb_layout", activeLayout);
-    preferences.end();
-    updateRadioMenuTexts(); // atualiza o label do item
-    showFeedbackAndReturn(activeLayout == LAYOUT_BR ? "Layout: BR" : "Layout: US", ST77XX_GREEN, 1200);
+    static const String labels[2] = {"[ US ]", "[ BR ABNT2 ]"};
+    static const uint16_t colors[2] = {ST77XX_CYAN, ST77XX_GREEN};
+    handleHoldCycle("PC KEYBOARD LAYOUT", activeLayout, 2, labels, colors,
+      [](int) {},
+      [](int state) {
+        activeLayout = state;
+        preferences.begin("system", false);
+        preferences.putInt("kb_layout", activeLayout);
+        preferences.end();
+        updateRadioMenuTexts(); // atualiza o label do item
+        showFeedbackAndReturn(activeLayout == LAYOUT_BR ? "Layout saved: BR" : "Layout saved: US", ST77XX_GREEN, 1200);
+      });
+    return;
+  }
+  // WIFI INFO: nome da rede, senha e QR code
+  if (targetItem.content == "SYSTEM_WIFI_INFO") {
+    showWifiInfoScreen();
+    return;
+  }
+  // PAIR LINK (CONTROLLER/RECEIVER)
+  if (targetItem.content == "SYSTEM_LINK_PAIR") {
+    runLinkPairingScreen();
     return;
   }
   // HELP QR
@@ -1223,7 +1417,13 @@ void executeLongClick() {
       [](bool state) {
         wifiEnabled = !state; 
         setWiFiState(state);  
-        showFeedbackAndReturn(state ? "WiFi AP ON!" : "WiFi AP OFF!", state ? ST77XX_GREEN : ST77XX_RED, 1000);
+        if (state && wifiEnabled) {
+          showWifiInfoScreen();  // ligou: mostra rede, senha e QR para entrar
+        } else if (state) {
+          showFeedbackAndReturn("WiFi ON after restart\nThen: WiFi Info", ST77XX_GREEN, 2000);
+        } else {
+          showFeedbackAndReturn("WiFi AP OFF!", ST77XX_RED, 1000);
+        }
       }
     );
     return;
@@ -1248,24 +1448,21 @@ void executeLongClick() {
     String labels[3] = {"[OFF]", "[CONTROLLER]", "[RECEIVER]"};
     uint16_t colors[3] = {ST77XX_RED, ST77XX_CYAN, ST77XX_GREEN};
     handleHoldCycle("TUNING WIRELESS LINK", remoteLinkMode, 3, labels, colors,
+      [](int) {},
       [](int state) {
-        remoteLinkMode = state;
-        updateRadioMenuTexts();
-      },
-      [](int state) {
-        remoteLinkMode = state;
-        wifiEnabled = false;
-        bleEnabled = false;
+        if (state == remoteLinkMode) { showFeedbackAndReturn("No change", ST77XX_ORANGE, 800); return; }
+        // O link usa o radio sozinho: desliga WiFi e BLE e reinicia ja no modo novo
         preferences.begin("system", false);
-        preferences.putBool("wifi_on", false);
+        preferences.putBool("wifi_on", state == LINK_MODE_OFF);
         preferences.putBool("ble_on", false);
-        preferences.putInt("link_mode", remoteLinkMode);
+        preferences.putInt("link_mode", state);
         preferences.end();
-        
-        updateRadioMenuTexts();
-        pendingRebootTime = millis() + 4000; 
-        resetScroll();
-        renderDisplay();
+        const char* msg = state == LINK_MODE_CONTROLLER ? "LINK: CONTROLLER\nRestarting...\nThen: Pair Link"
+                        : state == LINK_MODE_RECEIVER   ? "LINK: RECEIVER\nRestarting...\nThen: Hold > PAIR"
+                                                        : "LINK OFF\nRestarting with WiFi...";
+        drawMessageScreen(msg, ST77XX_CYAN, -1, 1);
+        delay(1800);
+        ESP.restart();
       }
     );
     return;

@@ -121,8 +121,20 @@ Two ESPKeys (one per PC) keep both clipboards in sync, in both directions. Each 
 *   **Enter the mode**: `System Config > Clipboard > Activate Bridge` (hold 3 s). The device reboots into the bridge screen.
 *   **Pair once**: on BOTH devices, hold the button: the options cycle (BACK, PAIR, EXIT) while held; release on PAIR (within 30 s of each other). They exchange X25519 public keys by broadcast and each derives the same pair key, which never travels over the air. Both screens show the same 4-digit code: check that it matches. The pair is stored in NVS (namespace `clip`). Releasing on EXIT leaves the mode; a quick tap lands on BACK and does nothing.
 *   **Transport**: unicast to the paired MAC, encrypted by ESP-NOW with the derived LMK. Messages up to 16 KB go in 240-byte parts; the receiver ACKs a complete message; without an ACK in 1.2 s the whole message is resent (up to 3 times). Duplicates are ignored (and ACKed again). The radio callback only copies frames into a queue; everything else runs in the mode's loop.
-*   **Air frame**: `[0xC1][0xB0][version=2][type][id lo][id hi][part][total][data]`, type 1 = data, 2 = ACK, 3 = pairing (data = 32-byte public key). The remote-link receiver ignores frames starting with `0xC1 0xB0`.
+*   **Air frame**: `[0xC1][0xB0][version=2][type][id lo][id hi][part][total][data]`, type 1 = data, 2 = ACK, 3 = pairing (data = 32-byte public key), 4 = remote-link macro.
 *   **Serial protocol (agent <-> ESP)**, one line per message, clipboard text in base64 so newlines and accents survive:
     *   agent -> ESP: `PING` | `SEND <base64>` (any other line is sent as plain text, handy for Serial Monitor tests)
     *   ESP -> agent: `PONG v2 paired=<0|1> code=<nnnn>` | `RECV <id> <base64>` | `SENT <id> OK|FAIL` | `ERR <reason>` | `INFO <text>`
 *   **Agent**: finds the ESP by the Espressif USB VID (or takes the port as an argument), reconnects by itself if the ESP reboots or the cable is pulled, never sends back what it just received, and skips texts over 16 KB.
+
+## 11. Remote Link v2 (CONTROLLER -> RECEIVER)
+One ESPKey (CONTROLLER, in your hand) runs its menu macros on the PC where the other ESPKey (RECEIVER) is plugged in.
+
+*   **Choose the role**: `System Config > Link`, hold: the options cycle (OFF, CONTROLLER, RECEIVER); release on the one you want. The device restarts in that role (Wi-Fi and BLE turn off; the link uses the radio alone).
+*   **Pair once**: on the CONTROLLER, `System Config > Pair Link`; on the RECEIVER, hold the button and release on PAIR. Do both within 30 s. Both screens show the same 4-digit code. It is the same pairing engine (and the same stored pair) as the Clipboard Bridge, so pairing either one pairs the other.
+*   **Use**: on the CONTROLLER, hold a macro: the screen shows "Waiting receiver..." and then **DELIVERED** (the receiver confirmed and is running it) or **NO REPLY** (receiver off, locked by PIN, or not paired). The footer shows `LNK #code` when paired.
+*   **Security**: only the paired device is accepted, the traffic is encrypted with the pair key, and a RECEIVER locked by PIN ignores everything. Macros up to 16 KB.
+*   **RECEIVER screen**: pair status, macros run and the last step. Hold for options: BACK, PAIR, EXIT LINK.
+
+## 12. Wi-Fi password
+Each device draws its own 8-character Wi-Fi password on first boot (stored in NVS, `system/wifi_pass`). It is shown with a QR code (phone camera joins directly) in `System Config > WiFi Info` and right after turning Wi-Fi on.

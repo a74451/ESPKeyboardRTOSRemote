@@ -218,6 +218,10 @@ void appendSystemMenu(){
   int wifiToggleId = menuDatabase.size();
   menuDatabase.push_back({wifiEnabled ? "WiFi: [ON]" : "WiFi: [OFF]", "SYSTEM_TOGGLE_WIFI", false, configFolderId, wifiToggleId});
 
+  // Nome da rede, senha e QR code para entrar pelo celular
+  int wifiInfoId = menuDatabase.size();
+  menuDatabase.push_back({"WiFi Info", "SYSTEM_WIFI_INFO", false, configFolderId, wifiInfoId});
+
   // Chave BLE (parentId = configFolderId)
   int bleToggleId = menuDatabase.size();
   menuDatabase.push_back({bleEnabled ? "BLE: [ON]" : "BLE: [OFF]", "SYSTEM_TOGGLE_BLE", false, configFolderId, bleToggleId});
@@ -230,6 +234,17 @@ void appendSystemMenu(){
   else if (remoteLinkMode == LINK_MODE_RECEIVER) linkLabel += "[RECV]";
   menuDatabase.push_back({linkLabel, "SYSTEM_TOGGLE_LINK", false, configFolderId, linkSelectId});
 
+  // Pareamento do link (so com o link ligado). O mesmo par vale para a ponte de clipboard.
+  if (remoteLinkMode != LINK_MODE_OFF) {
+    int linkPairId = menuDatabase.size();
+    menuDatabase.push_back({"Pair Link", "SYSTEM_LINK_PAIR", false, configFolderId, linkPairId});
+  }
+
+  // Layout do teclado do PC (vale para tudo que o ESP digita)
+  int layoutId = menuDatabase.size();
+  String layoutLabel = "Layout: " + String(activeLayout == LAYOUT_BR ? "[BR]" : "[US]");
+  menuDatabase.push_back({layoutLabel, "SYSTEM_KB_LAYOUT", false, configFolderId, layoutId});
+
   // 8. Sub-pasta CLIPBOARD (dentro do System Config) - so com SD
   if (sdCardMounted) {
     int clipFolderId = menuDatabase.size();
@@ -238,10 +253,6 @@ void appendSystemMenu(){
     // 8.1 Activate Bridge (o mais usado -> primeiro)
     int actBridgeId = menuDatabase.size();
     menuDatabase.push_back({"Activate Bridge", "SYSTEM_CLIPBOARD", false, clipFolderId, actBridgeId});
-
-    int layoutId = menuDatabase.size();
-    String layoutLabel = "Layout: " + String(activeLayout == LAYOUT_BR ? "BR" : "US");
-    menuDatabase.push_back({layoutLabel, "SYSTEM_KB_LAYOUT", false, configFolderId, layoutId});
 
     // 8.2 Install Python (Win)
     int instPyId = menuDatabase.size();

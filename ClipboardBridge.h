@@ -22,7 +22,12 @@
 //
 //  PACOTE NO AR (binario):
 //    [0xC1][0xB0][versao=2][tipo][id lo][id hi][parte][total][dados...]
-//    tipo: 1 = dados, 2 = ACK (id), 3 = PAREAMENTO (dados = chave publica 32 bytes)
+//    tipo: 1 = dados, 2 = ACK (id), 3 = PAREAMENTO (dados = chave publica 32 bytes),
+//          4 = MACRO do link remoto (CONTROLLER -> RECEIVER; mesmo formato de dados)
+//
+//  LINK REMOTO (System Config > Link): usa este mesmo motor, fora do modo
+//  clipboard. O CONTROLLER envia a macro escolhida ao RECEIVER pareado, que a
+//  executa e confirma. O par e o mesmo da ponte (parear uma vez vale para os dois).
 //
 //  SERIAL COM O AGENTE (linhas de texto; o clipboard vai em base64,
 //  para preservar quebras de linha, acentos e qualquer caractere):
@@ -46,7 +51,7 @@
 
 // ---------------- Protocolo ----------------
 static const uint8_t CB_MAGIC0 = 0xC1, CB_MAGIC1 = 0xB0, CB_VERSION = 2;
-enum CbType : uint8_t { CB_DATA = 1, CB_ACK = 2, CB_PAIR = 3 };
+enum CbType : uint8_t { CB_DATA = 1, CB_ACK = 2, CB_PAIR = 3, CB_MACRO = 4 };
 static const int    CB_HEADER   = 8;
 static const int    CB_PAYLOAD  = 240;                 // 8 + 240 = 248 <= 250 (limite do ESP-NOW)
 static const size_t CB_MAX_MSG  = 16384;               // maior texto aceito (bytes UTF-8)
@@ -84,9 +89,15 @@ static String cbSize(size_t n) {
 }
 static bool cbAgentOnline() { return cbLastAgentMs && millis() - cbLastAgentMs < 8000; }
 
+// O motor roda em dois modos: ponte de clipboard (tela e serial proprias) ou link remoto.
+static bool cbLinkMode() { return !clipboardMode && remoteLinkMode != LINK_MODE_OFF; }
+static uint8_t cbDataType() { return clipboardMode ? CB_DATA : CB_MACRO; }
+volatile int linkTxState = 0;      // 0 livre, 1 enviando, 2 entregue, 3 sem resposta
+volatile uint32_t linkRunCount = 0; // macros recebidas e executadas (RECEIVER)
+
 // Barra de progresso dos pedaços (desenho rapido, nao espera a tela se ela estiver ocupada)
 static void cbDrawProgress(int done, int total, uint16_t color) {
-  if (total <= 0) return;
+  if (total <= 0 || !clipboardMode) return;  // no link a tela e do menu
   if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(5)) != pdTRUE) return;
   int w = tft.width() - 10;
   int y = tft.height() - 20;
@@ -102,7 +113,7 @@ struct CbFrame { uint8_t mac[6]; uint8_t len; uint8_t data[250]; };
 static QueueHandle_t cbRxQueue = NULL;
 
 void OnClipboardRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
-  if (!clipboardMode || !cbRxQueue) return;
+  if (!(clipboardMode || remoteLinkMode != LINK_MODE_OFF) || !cbRxQueue) return;
   if (len < 4 || len > 250 || data[0] != CB_MAGIC0 || data[1] != CB_MAGIC1) return;
   CbFrame f;
   memcpy(f.mac, info->src_addr, 6);
@@ -266,13 +277,13 @@ static size_t cbPendLen = 0;
 static void cbSendAllParts() {
   int total = (int)((cbTxLen + CB_PAYLOAD - 1) / CB_PAYLOAD);
   cbSetStep("Sending " + cbSize(cbTxLen) + (cbTxAttempt ? " try " + String(cbTxAttempt + 1) + "/" + String(CB_MAX_ATTEMPTS) : String("")), ST77XX_CYAN);
-  drawClipboardStatus();
+  if (clipboardMode) drawClipboardStatus();
   uint8_t f[CB_HEADER + CB_PAYLOAD];
   for (int part = 0; part < total; part++) {
     if (part % 6 == 0 || part == total - 1) cbDrawProgress(part + 1, total, ST77XX_CYAN);
     size_t start = (size_t)part * CB_PAYLOAD;
     size_t n = cbTxLen - start < (size_t)CB_PAYLOAD ? cbTxLen - start : (size_t)CB_PAYLOAD;
-    cbHeader(f, CB_DATA, cbTxId, (uint8_t)part, (uint8_t)total);
+    cbHeader(f, (CbType)cbDataType(), cbTxId, (uint8_t)part, (uint8_t)total);
     memcpy(f + CB_HEADER, cbTxBuf + start, n);
     cbSendFrame(cbPeer, f, CB_HEADER + n);
     vTaskDelay(pdMS_TO_TICKS(3));
@@ -304,7 +315,8 @@ static void cbQueueSend(const uint8_t* data, size_t len) {
 }
 
 static void cbFinishTx(bool ok) {
-  Serial.printf("SENT %u %s\n", cbTxId, ok ? "OK" : "FAIL");
+  if (clipboardMode) Serial.printf("SENT %u %s\n", cbTxId, ok ? "OK" : "FAIL");
+  linkTxState = ok ? 2 : 3;
   if (ok) clipSentCount++;
   if (ok) cbSetStep("Delivered " + cbSize(cbTxLen), ST77XX_GREEN);
   else cbSetStep("FAILED: peer silent", ST77XX_RED);
@@ -341,6 +353,18 @@ static bool cbAlreadyDone(uint16_t id) {
 }
 
 static void cbDeliver() {
+  if (cbLinkMode()) {
+    // Link: chegou uma macro do CONTROLLER pareado -> fila do teclado
+    String macro;
+    macro.concat((const char*)cbRxBuf, cbRxLen);
+    queueRemoteMacro(macro);
+    linkRunCount++;
+    cbDoneIds[cbDoneNext] = cbRxId;
+    cbDoneValid[cbDoneNext] = true;
+    cbDoneNext = (cbDoneNext + 1) % 8;
+    cbSetStep("Macro received " + cbSize(cbRxLen), ST77XX_GREEN);
+    return;
+  }
   size_t olen = 0;
   if (mbedtls_base64_encode((unsigned char*)cbB64, CB_B64_MAX, &olen, cbRxBuf, cbRxLen) == 0) {
     cbB64[olen] = '\0';
@@ -386,7 +410,9 @@ static void cbOnFrame(const CbFrame& f) {
     if (cbTxActive && id == cbTxId) cbFinishTx(true);
     return;
   }
-  if (type != CB_DATA) return;
+  if (type != cbDataType()) return;   // texto de clipboard e macro do link nao se misturam
+  // Link: so o RECEIVER aceita macros; bloqueado por PIN nao aceita (o CONTROLLER ve "sem resposta")
+  if (cbLinkMode() && (remoteLinkMode != LINK_MODE_RECEIVER || isDeviceLocked)) return;
   uint8_t part = f.data[6], total = f.data[7];
   if (total == 0 || total > CB_MAX_PARTS || part >= total) return;
   if (cbAlreadyDone(id)) { cbSendAck(id); return; }  // repetida: so confirma de novo (sem mudar a tela)
@@ -627,6 +653,126 @@ void setupClipboardMode() {
 
     vTaskDelay(pdMS_TO_TICKS(5));
   }
+}
+
+// =============================================================
+//  LINK REMOTO v2 (CONTROLLER -> RECEIVER), fora do modo clipboard
+// -------------------------------------------------------------
+//  Uma tarefa propria (linkTask) e a unica que mexe no estado do motor
+//  (fila de pacotes, envio, pareamento). A tarefa do botao so pede coisas
+//  (enviar, parear, cancelar) e le o resultado em variaveis simples.
+// =============================================================
+static QueueHandle_t linkTxQueue = NULL;   // String* com a macro a enviar
+static volatile bool linkPairReq = false, linkPairCancelReq = false;
+static volatile int  linkPairState = 0;    // 0 parado, 1 procurando, 2 pareado agora, 3 tempo esgotado
+static bool linkReady = false;
+volatile bool linkScreenDirty = true;      // RECEIVER: redesenhar o status
+
+bool linkIsPaired() { return cbPaired; }
+uint16_t linkPairCode() { return cbCode; }
+int linkTxStatus() { return linkTxState; }
+int linkPairStatus() { return linkPairState; }
+void linkStartPairing() { linkPairState = 1; linkPairReq = true; }
+void linkCancelPairing() { linkPairCancelReq = true; }
+
+int linkSend(const String& payload) {
+  if (!linkReady || !linkTxQueue) return 2;
+  if (!cbPaired) return 1;
+  String* s = new String(payload);
+  linkTxState = 1;
+  if (xQueueSend(linkTxQueue, &s, 0) != pdTRUE) { delete s; linkTxState = 3; }
+  return 0;
+}
+
+// Status do RECEIVER (desenhado so pela linkTask, so quando a tela esta livre)
+static void drawReceiverStatus() {
+  if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(20)) != pdTRUE) return;
+  tft.fillRect(0, 18, tft.width(), tft.height() - 34, ST77XX_BLACK);
+  tft.setTextSize(1);
+  tft.setCursor(5, 21);
+  if (cbPairing && !cbPairDoneAt) {
+    long left = (long)(cbPairUntil - millis()) / 1000;
+    tft.setTextColor(ST77XX_YELLOW);
+    tft.printf("PAIRING... %lds", left < 0 ? 0 : left);
+  } else if (cbPaired) {
+    tft.setTextColor(ST77XX_GREEN);
+    tft.printf("Paired #%04u", cbCode);
+  } else {
+    tft.setTextColor(ST77XX_RED);
+    tft.print("NOT PAIRED");
+  }
+  tft.setCursor(5, 33);
+  tft.setTextColor(ST77XX_WHITE);
+  tft.printf("Macros run: %lu", (unsigned long)linkRunCount);
+  tft.setCursor(5, 45);
+  tft.setTextColor(cbStepColor);
+  tft.print(cbStep);
+  xSemaphoreGive(spiMutex);
+}
+
+static void linkTask(void*) {
+  unsigned long lastDraw = 0;
+  while (true) {
+    CbFrame f;
+    if (xQueueReceive(cbRxQueue, &f, pdMS_TO_TICKS(5)) == pdTRUE) {
+      cbOnFrame(f);
+      while (xQueueReceive(cbRxQueue, &f, 0) == pdTRUE) cbOnFrame(f);
+    }
+    if (cbRxActive && millis() - cbRxStarted > 5000) cbRxActive = false;
+
+    // Pedidos da tarefa do botao
+    String* s = nullptr;
+    if (!cbTxActive && xQueueReceive(linkTxQueue, &s, 0) == pdTRUE && s) {
+      size_t n = s->length() < CB_MAX_MSG ? s->length() : CB_MAX_MSG;
+      cbStartTx((const uint8_t*)s->c_str(), n);
+      delete s;
+    }
+    if (linkPairReq) {
+      linkPairReq = false;
+      cbStartPairing();
+      if (!cbPairing) linkPairState = 3;
+    }
+    if (linkPairCancelReq) {
+      linkPairCancelReq = false;
+      if (cbPairing && !cbPairDoneAt) { cbPairing = false; cbFreeKeypair(); cbSetStep("Pairing cancelled", ST77XX_ORANGE); }
+      linkPairState = 0;
+    }
+
+    // Envio sem confirmacao no prazo: reenvia; pareamento: anuncia
+    cbCheckTxTimeout();
+    bool wasPairing = cbPairing && !cbPairDoneAt;
+    cbStepPairing();
+    if (wasPairing && linkPairState == 1) {
+      if (cbPairDoneAt) linkPairState = 2;
+      else if (!cbPairing) linkPairState = 3;
+    }
+
+    // Tela do RECEIVER (so quando nada mais esta usando a tela)
+    unsigned long now = millis();
+    if (remoteLinkMode == LINK_MODE_RECEIVER && !isHidBusy() && !isTuningSetting && !isDeviceLocked
+        && ((cbRedraw || linkScreenDirty) ? now - lastDraw >= 100 : now - lastDraw >= 1000)) {
+      lastDraw = now;
+      cbRedraw = false;
+      linkScreenDirty = false;
+      drawReceiverStatus();
+    }
+  }
+}
+
+// Chamado no boot quando o link esta ligado (CONTROLLER ou RECEIVER)
+void setupLinkMode() {
+  setupESPNowClipboard();  // mesma pilha ESP-NOW, PMK, peers e par gravado
+  cbTxBuf = (uint8_t*)malloc(CB_MAX_MSG);
+  cbRxBuf = (uint8_t*)malloc(CB_MAX_MSG);
+  linkTxQueue = xQueueCreate(4, sizeof(String*));
+  if (!cbTxBuf || !cbRxBuf || !linkTxQueue || !cbRxQueue) {
+    drawMessageScreen("LINK ERROR\nOut of memory", ST77XX_RED, -1, 1);
+    return;
+  }
+  cbNextId = (uint16_t)esp_random();
+  cbSetStep(cbPaired ? "Ready" : "Pair first: Hold > PAIR", cbPaired ? ST77XX_DARKGREY : ST77XX_ORANGE);
+  linkReady = true;
+  xTaskCreatePinnedToCore(linkTask, "linkTask", 8192, NULL, 2, NULL, 1);
 }
 
 #endif

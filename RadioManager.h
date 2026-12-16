@@ -34,60 +34,8 @@ int globalTypingDelay = 5; // Fallback padrão de 5ms
 void setWiFiState(bool enable);
 void setBLEState(bool enable);
 
-// --- FUNÇÃO RECEPTORA ESP-NOW (Roda no Dongle alvo plugged no PC) ---
-void OnDataRecv(const esp_now_recv_info_t * recv_info, const uint8_t *incomingData, int len) {
-  if (remoteLinkMode != LINK_MODE_RECEIVER) return;
-  // Pacotes da ponte de clipboard (comecam com 0xC1 0xB0) nao sao macros: ignora
-  if (len >= 2 && incomingData[0] == 0xC1 && incomingData[1] == 0xB0) return;
-  
-  char message[len + 1];
-  memcpy(message, incomingData, len);
-  message[len] = '\0'; 
-
-  String receivedPayload = String(message);
-  Serial.print("[ESP-NOW] Received Remote Macro: ");
-  Serial.println(receivedPayload);
-
-  // Bloqueado por PIN: nao executa nada vindo do ar
-  if (isDeviceLocked) return;
-
-  // Este callback roda na tarefa do Wi-Fi: so entrega o pedido para a fila do teclado
-  // (a tela "REMOTE TRIGGERED" e a digitacao acontecem na hidTask).
-  if (receivedPayload.length() > 0) {
-    queueRemoteMacro(receivedPayload);
-  }
-}
-
-// --- INICIALIZAÇÃO DA PILHA DE RÁDIO ESP-NOW ---
-void setupESPNowLink() {
-  WiFi.mode(WIFI_STA); // Configura Wi-Fi em modo estação (silencioso e leve)
-  WiFi.disconnect();
-  esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);  
-
-  if (esp_now_init() != ESP_OK) {
-    Serial.println("[ESP-NOW] Error initializing stack.");
-    drawMessageScreen("ESP-NOW ERROR\nInitialization Failed", ST77XX_RED, -1, 1);
-    return;
-  }
-
-  // Se formos o RECEPTOR (Dongle), registra a função para capturar os dados do ar
-  if (remoteLinkMode == LINK_MODE_RECEIVER) {
-    esp_now_register_recv_cb(OnDataRecv);
-    Serial.println("[ESP-NOW] Receiver Callback registered.");
-  }
-
-  // Registra o peer de comunicação para permitir o envio se formos CONTROLLER
-  esp_now_peer_info_t peerInfo = {};
-  memcpy(peerInfo.peer_addr, broadcastAddress, 6);
-  peerInfo.channel = 1;  
-  peerInfo.encrypt = false; // AES-128 desativado para teste inicial aberto
-  
-  if (esp_now_add_peer(&peerInfo) != ESP_OK) {
-    Serial.println("[ESP-NOW] Error adding Peer.");
-    return;
-  }
-  Serial.println("[ESP-NOW] Wireless Link successfully initialized.");
-}
+// O link remoto (ESP-NOW) agora fica em ClipboardBridge.h (setupLinkMode): usa o mesmo
+// pareamento criptografado da ponte de clipboard, com confirmacao de entrega.
 
 void updateRadioMenuTexts() {
   for (size_t i = 0; i < menuDatabase.size(); i++) {
@@ -116,6 +64,8 @@ void updateRadioMenuTexts() {
       else if (remoteLinkMode == LINK_MODE_CONTROLLER) linkLabel += "[CTRL]";
       else if (remoteLinkMode == LINK_MODE_RECEIVER) linkLabel += "[RECV]";
       menuDatabase[i].name = linkLabel;
+    } else if (menuDatabase[i].content == "SYSTEM_KB_LAYOUT") {
+      menuDatabase[i].name = String("Layout: ") + (activeLayout == LAYOUT_BR ? "[BR]" : "[US]");
     }
   }
 }

@@ -848,7 +848,7 @@ void stopActiveMacro() {
   releaseAllHid();
   drawMessageScreen("MACRO ABORTED!\nPanic Cutoff Activated.", ST77XX_RED, 30);
   delay(1200);
-  renderDisplay();
+  returnToScreen(); // no RECEIVER volta para a tela do link, nao para o menu
 }
 
 #endif

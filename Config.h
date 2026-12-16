@@ -41,7 +41,8 @@
 // --- Configurações Gerais do Sistema ---
 #define CONFIG_FILE_PATH       "/config.json"         
 #define WIFI_SSID_PREFIX       "ESPKey"            
-#define WIFI_PASSWORD          "12345678"             
+// Senha do WiFi: uma por aparelho, sorteada no primeiro boot e gravada na NVS
+// ("system"/"wifi_pass"). Aparece na tela em System Config > WiFi Info.
 #define PORTAL_IP_STR          "192.168.4.1"          
 #define MDNS_HOSTNAME          "espkey"
 #define ST77XX_DARKGREY        0x4208 
@@ -116,6 +117,7 @@ const unsigned long LONG_CLICK_TIME = 800;
 extern Preferences preferences;
 extern int rotationSetting;
 extern String activeSSID;
+extern String wifiPassword;
 extern int globalTypingDelay;
 
 // Controle de estado das interfaces de rádio
@@ -188,7 +190,16 @@ void updateRadioMenuTexts();
 void resetScroll();
 void renderLockScreen();
 void renderDisplay();
-void setupESPNowLink();      
+void setupLinkMode();        // link remoto v2 (pareado, criptografado, com confirmacao)
+bool linkIsPaired();
+uint16_t linkPairCode();
+int  linkSend(const String& payload); // 0 = na fila, 1 = sem par, 2 = link nao iniciado
+int  linkTxStatus();                  // 0 livre, 1 enviando, 2 entregue, 3 sem resposta
+void linkStartPairing();
+void linkCancelPairing();
+int  linkPairStatus();                // 0 parado, 1 procurando, 2 pareado agora, 3 tempo esgotado
+void showWifiInfoScreen();
+void loadOrCreateWifiPassword();
 void renderReceiverScreen(); 
 void setupMassStorageMode(); 
 void setupESPNowClipboard();

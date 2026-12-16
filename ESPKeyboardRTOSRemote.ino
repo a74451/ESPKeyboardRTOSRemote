@@ -28,6 +28,7 @@ int selectedIndex = 0;
 Preferences preferences;
 int rotationSetting = 1; 
 String activeSSID = ""; 
+String wifiPassword ="";
 
 // Gerenciadores de Tarefas e Sinais do FreeRTOS
 TaskHandle_t displayTaskHandle = NULL;
@@ -194,6 +195,7 @@ void setup() {
   activeLayout      = preferences.getInt("kb_layout", LAYOUT_US);
 
   preferences.end(); // Fecha transacao NVS de leitura de boot
+  loadOrCreateWifiPassword(); // senha do WiFi deste aparelho (sorteada no primeiro boot)
   
   // Se a proteção por PIN estiver ativa, o dispositivo inicia bloqueado por padrão
   isDeviceLocked = pinEnabled;
@@ -255,7 +257,7 @@ void setup() {
   }
   else if (remoteLinkMode != LINK_MODE_OFF) {
     printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: ESP-NOW Link\nInitializing wireless link...", ST77XX_BLUE, 1500);
-    setupESPNowLink();
+    setupLinkMode();
     bleInitialized = false;
   }
   else if (bleEnabled) {
@@ -265,7 +267,7 @@ void setup() {
   } else {
     printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Wi-Fi AP\nInitializing Access Point...", ST77XX_CYAN, 1500);
     setupWiFiAndServer();
-    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nSSID: " + activeSSID, ST77XX_GREEN, 3000);
+    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nSSID: " + activeSSID + "\nPass: " + wifiPassword, ST77XX_GREEN, 3000);
   }
   
   // --- TAKEOVER DO MODO CLIPBOARD (dedicado; nao retorna) ---
