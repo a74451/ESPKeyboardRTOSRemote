@@ -33,6 +33,7 @@ String activeSSID = "";
 TaskHandle_t displayTaskHandle = NULL;
 volatile bool macroPaused = false;
 volatile bool configReloadRequested = false;
+volatile bool stopRequested = false;
 
 SemaphoreHandle_t buttonSemaphore = NULL;
 QueueHandle_t bleCommandQueue = NULL;
@@ -69,6 +70,13 @@ void buttonTask(void *pvParameters) {
         loadConfiguration();
         resetScroll();
         renderDisplay();
+        continue;
+      }
+
+      // Pedido de parar vindo da pagina BLE (mesmo efeito do botao de panico)
+      if (stopRequested) {
+        stopRequested = false;
+        stopActiveMacro();
         continue;
       }
 

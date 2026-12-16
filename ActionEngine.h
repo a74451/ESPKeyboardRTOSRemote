@@ -781,9 +781,14 @@ void hidTask(void* pv) {
       case JOB_TEXT:
         typeText(j->payload);
         break;
-      case JOB_KEY:
-        tapNamedKey(j->payload);
+      case JOB_KEY: {
+        // "KEY_LEFT_CTRL+c" = combinacao; senao, uma tecla so
+        uint8_t mods, usages[6];
+        int n;
+        if (j->payload.indexOf('+') > 0 && parseCombo(j->payload, mods, usages, n)) executeCombo(mods, usages, n);
+        else tapNamedKey(j->payload);
         break;
+      }
       case JOB_MOUSE:
         executeLocalMouseCommand(j->payload);
         break;

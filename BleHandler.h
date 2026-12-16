@@ -155,6 +155,14 @@ class MyCallbacks: public BLECharacteristicCallbacks {
           return;
         }
 
+        // Parar tudo (igual ao botao de panico). Quem para e a tarefa do botao: o callback do BLE
+        // so pede, porque parar espera a macro terminar e redesenha a tela.
+        if (msg == "STOP") {
+          stopRequested = true;
+          xSemaphoreGive(buttonSemaphore);
+          return;
+        }
+
         // Macro do menu pelo numero (a pagina BLE manda "M:<id>", na mesma ordem do menu)
         if (msg.startsWith("M:")) {
           int id = msg.substring(2).toInt();

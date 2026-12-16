@@ -94,6 +94,7 @@ void IRAM_ATTR buttonISR();
 // Controle de Automações em Segundo Plano (fila unica em ActionEngine.h)
 extern volatile bool macroPaused;
 extern volatile bool configReloadRequested; // web salvou o JSON: a tarefa do botao recarrega o menu
+extern volatile bool stopRequested;         // pagina BLE pediu STOP: a tarefa do botao cancela tudo
 
 // Declaração de variáveis globais
 extern Adafruit_ST7735 tft;
