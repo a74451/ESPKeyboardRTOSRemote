@@ -155,6 +155,22 @@ class MyCallbacks: public BLECharacteristicCallbacks {
           return;
         }
 
+        // Macro do menu pelo numero (a pagina BLE manda "M:<id>", na mesma ordem do menu)
+        if (msg.startsWith("M:")) {
+          int id = msg.substring(2).toInt();
+          String content;
+          bool found = false;
+          if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            if (id >= 0 && id < (int)menuDatabase.size() && !menuDatabase[id].isFolder) {
+              content = menuDatabase[id].content;
+              found = true;
+            }
+            xSemaphoreGive(spiMutex);
+          }
+          if (found) executeAction(content);
+          return;
+        }
+
         // Teclado e mouse: so entram na fila (o callback do BLE volta na hora)
         if (msg.startsWith("T:")) {
           String text = msg.substring(2);
