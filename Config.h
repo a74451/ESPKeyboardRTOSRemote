@@ -57,6 +57,16 @@
 #define LINK_MODE_OFF          0
 #define LINK_MODE_CONTROLLER   1
 #define LINK_MODE_RECEIVER     2
+#define LINK_MODE_DUPLEX       3   // envia e recebe (a ponte de clipboard e DUPLEX + agent.py)
+
+// --- Link: tipos de mensagem no ar, limites e erros (LinkEngine.h) ---
+enum LinkKind : uint8_t { LK_DATA = 1, LK_ACK = 2, LK_PAIR = 3, LK_MACRO = 4, LK_TYPE = 5, LK_NACK = 6 };
+#define LINK_MAX_MSG           16384
+enum LinkErr { LINK_OK = 0, LINK_ERR_NOT_PAIRED, LINK_ERR_NO_LINK, LINK_ERR_BUSY, LINK_ERR_TOO_BIG, LINK_ERR_EMPTY };
+
+// --- Comandos de texto (Commands.h): de onde veio ---
+enum CmdSrc : uint8_t { SRC_BLE = 0, SRC_SERIAL = 1 };
+#define SERIAL_LINE_MAX        22000 // maior linha aceita na COM (16 KB em base64 + comando)
 
 // --- Definições de Memória e Transmissão ---
 #define SERIAL_RX_BUF_SIZE     4096  // Tamanho do buffer circular da porta serial
@@ -118,6 +128,7 @@ extern Preferences preferences;
 extern int rotationSetting;
 extern String activeSSID;
 extern String wifiPassword;
+extern volatile bool menuOnScreen;   // Display.h: o menu esta na tela
 extern int globalTypingDelay;
 
 // Controle de estado das interfaces de rádio
@@ -141,7 +152,6 @@ extern String activeConfigPath;
 extern int remoteLinkMode;
 extern uint8_t broadcastAddress[6]; 
 extern unsigned long pendingRebootTime; 
-extern bool clipboardMode; // Modo dedicado de ponte de clipboard (ESP-NOW)
 
 enum KbLayout { LAYOUT_US = 0, LAYOUT_BR = 1 };
 extern int activeLayout;
@@ -190,18 +200,22 @@ void updateRadioMenuTexts();
 void resetScroll();
 void renderLockScreen();
 void renderDisplay();
-void setupLinkMode();        // link remoto v2 (pareado, criptografado, com confirmacao)
+void setupLinkMode();        // link sem fio (LinkEngine.h): pareado, criptografado, com confirmacao
 bool linkIsPaired();
 uint16_t linkPairCode();
-int  linkSend(const String& payload); // 0 = na fila, 1 = sem par, 2 = link nao iniciado
-int  linkTxStatus();                  // 0 livre, 1 enviando, 2 entregue, 3 sem resposta
+int  linkRequest(uint8_t kind, const String& payload, uint32_t* seqOut); // LinkErr
+int  linkResult(uint32_t seq, uint8_t* why); // 0 pendente, 2 entregue, 3 sem resposta, 4 recusado
 void linkStartPairing();
 void linkCancelPairing();
 int  linkPairStatus();                // 0 parado, 1 procurando, 2 pareado agora, 3 tempo esgotado
 void showWifiInfoScreen();
+void serialProtoLine(const String& s);  // linha de protocolo na COM (nao trava sem ninguem lendo)
+void deviceProtoLine(const String& s);  // COM + BLE
+bool drawFooterMessage(const String& s, uint16_t color); // rodape do menu ("" = normal)
+void handleCommand(String msg, uint8_t src);
+void startSerialCommands();
+void transmitConfig(uint8_t src);
 void loadOrCreateWifiPassword();
 void renderReceiverScreen(); 
 void setupMassStorageMode(); 
-void setupESPNowClipboard();
-void setupClipboardMode();
 #endif

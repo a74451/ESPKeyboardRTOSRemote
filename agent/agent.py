@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 # =============================================================
-#  agent.py  —  Agente de Clipboard do ESPKey (ponte v2)
+#  agent.py  —  Agente de Clipboard do ESPKey (Link DUPLEX)
 # -------------------------------------------------------------
 #  Sincroniza o clipboard deste PC com o ESP ligado na USB. O ESP
 #  leva o texto pelo ESP-NOW (criptografado, pareado) ate o outro ESP,
 #  cujo agente escreve no clipboard de la. Funciona nos dois sentidos.
+#
+#  Os DOIS ESPs ficam em System Config > Link: [DUPLEX] e pareados
+#  (item "LINK: PAIR NOW!"). Sem o agente, a mesma troca pode ser feita
+#  a mao pela pagina infopreco.com/ble (aba Link, conexao USB).
 #
 #  Uso:
 #    python agent.py              (acha a porta sozinho pelo VID da Espressif)
@@ -17,12 +21,14 @@
 #  Protocolo com o ESP (uma linha por mensagem; o texto vai em base64,
 #  entao quebras de linha, acentos e simbolos chegam intactos):
 #    agente -> ESP:  PING  |  SEND <base64>
-#    ESP -> agente:  PONG v2 paired=<0|1> code=<nnnn>  |  RECV <id> <base64>
-#                    SENT <id> OK|FAIL  |  ERR <motivo>  |  INFO <texto>
+#    ESP -> agente:  PONG v2 mode=<..> paired=<0|1> code=<nnnn> ...  |  RECV <id> <base64>
+#                    SENT <id> OK|FAIL|REFUSED  |  ERR <motivo>  |  INFO <texto>
+#    (outras linhas, como STEP/DONE/QUEUED ou registros do firmware, sao ignoradas)
 # =============================================================
 
 import base64
 import hashlib
+import re
 import sys
 import time
 
@@ -69,6 +75,7 @@ class Agente:
         self.ultimo_recebido = None                          # o que NOS escrevemos (nao devolver)
         self.avisou_par = False
         self.avisou_ok = False
+        self.avisou_modo = False
 
     def sessao(self, ser):
         """Uma conexao com o ESP. Sai (com excecao) quando a porta cai."""
@@ -130,19 +137,33 @@ class Agente:
                 log(f"[ERRO] Nao consegui escrever no clipboard: {e}")
         elif linha.startswith("SENT ") and linha.endswith("FAIL"):
             log("[FALHOU] O outro ESP nao confirmou (desligado, longe ou sem parear?)")
+        elif linha == "ERR no_link":
+            if not self.avisou_modo:
+                log("[AVISO] O link do ESP esta desligado. Use System Config > Link: [DUPLEX].")
+                self.avisou_modo = True
+        elif linha == "ERR not_paired":
+            log("[AVISO] ESP sem par: nada foi enviado. Pareie os dois ESPs (item 'LINK: PAIR NOW!').")
         elif linha.startswith("PONG"):
+            modo = re.search(r"mode=(\w+)", linha)
+            modo = modo.group(1) if modo else "DUPLEX"   # firmware antigo (modo clipboard) nao informa
+            if modo != "DUPLEX":
+                if not self.avisou_modo:
+                    log(f"[AVISO] O ESP esta no modo Link {modo}. Para o clipboard, use System Config > Link: [DUPLEX] nos DOIS.")
+                    self.avisou_modo = True
+                return
+            self.avisou_modo = False
             if "paired=0" in linha and not self.avisou_par:
-                log("[AVISO] ESP sem par. Nos DOIS ESPs: segure o botao ate aparecer [ PAIR ] e solte.")
+                log("[AVISO] ESP sem par. Nos DOIS ESPs: segure o item 'LINK: PAIR NOW!' (com ate 30 s de diferenca).")
                 self.avisou_par = True
             elif "paired=1" in linha and not self.avisou_ok:
-                code = linha.split("code=")[-1] if "code=" in linha else "?"
-                log(f"[OK] Pareado (codigo {code}). Copie algo para enviar.")
+                code = re.search(r"code=(\d+)", linha)
+                log(f"[OK] Pareado (codigo {code.group(1) if code else '?'}). Copie algo para enviar.")
                 self.avisou_ok = True
         elif linha.startswith("INFO paired"):
             self.avisou_par = False
             self.avisou_ok = False   # o proximo PONG mostra o codigo novo
             log(f"[ESP] {linha[5:]}")
-        elif linha.startswith("ERR ") or linha.startswith("INFO "):
+        elif linha.startswith("ERR ") or linha.startswith("INFO pair"):
             log(f"[ESP] {linha}")
 
 
@@ -154,7 +175,7 @@ def main():
         porta = achar_porta()
         if not porta:
             if not avisou_sem_porta:
-                log("[ESPERANDO] Nenhum ESP encontrado (VID 303A). Ligue o ESP no modo Clipboard.")
+                log("[ESPERANDO] Nenhum ESP encontrado (VID 303A). Ligue o ESP (modo Link DUPLEX) na USB.")
                 avisou_sem_porta = True
             time.sleep(RECONNECT_WAIT)
             continue
@@ -162,7 +183,7 @@ def main():
         try:
             with serial.Serial(porta, BAUD, timeout=0.05) as ser:
                 log(f"[CONECTADO] {porta}")
-                agente.avisou_par = agente.avisou_ok = False
+                agente.avisou_par = agente.avisou_ok = agente.avisou_modo = False
                 agente.sessao(ser)
         except (serial.SerialException, OSError) as e:
             log(f"[DESCONECTADO] {porta}: {e}. Tentando de novo...")

@@ -106,6 +106,8 @@ The Web Control Panel updates system parameters asynchronously using AJAX calls 
 *   **`FileSystem.h`**: Coordinates storage read/write operations and populates the menu tree (`appendSystemMenu`). Handles multi-profile configuration files.
 *   **`Display.h`**: Contains graphic rendering engines for the UI, text scrolling tasks, and button retention gesture algorithms.
 *   **`ActionEngine.h`**: Runs the USB keyboard/mouse emulation task on Core 1 and implements standard delays, loop limits, alt codes, and key holds.
+*   **`LinkEngine.h`**: Wireless link between two ESPKeys (pairing, encrypted transport, CONTROLLER/RECEIVER/DUPLEX).
+*   **`Commands.h`**: Text commands shared by USB serial and BLE.
 *   **`RadioManager.h`**: Controls exclusive transitions between wireless stacks (Wi-Fi AP, BLE, and ESP-NOW).
 *   **`WebServerHandler.h`**: Hosts the Captive Portal, serves API routes, and handles live background configuration updates.
 *   **`BleHandler.h`**: Manages the Bluetooth GATT service and parses incoming remote control packets.
@@ -115,26 +117,32 @@ The Web Control Panel updates system parameters asynchronously using AJAX calls 
 
 ---
 
-## 10. Clipboard Bridge v2 (ESP-NOW, paired and encrypted)
-Two ESPKeys (one per PC) keep both clipboards in sync, in both directions. Each PC runs `agent/agent.py`, which talks to its ESP over USB serial.
+## 10. Wireless Link: CONTROLLER, RECEIVER, DUPLEX (ESP-NOW, paired and encrypted)
+Two ESPKeys, one on each PC. `System Config > Link`, hold: the options cycle (OFF, CONTROLLER, RECEIVER, DUPLEX); release on the one you want. The device restarts in that role (Wi-Fi and BLE turn off; the link uses the radio alone). Engine: `LinkEngine.h`.
 
-*   **Enter the mode**: `System Config > Clipboard > Activate Bridge` (hold 3 s). The device reboots into the bridge screen.
-*   **Pair once**: on BOTH devices, hold the button: the options cycle (BACK, PAIR, EXIT) while held; release on PAIR (within 30 s of each other). They exchange X25519 public keys by broadcast and each derives the same pair key, which never travels over the air. Both screens show the same 4-digit code: check that it matches. The pair is stored in NVS (namespace `clip`). Releasing on EXIT leaves the mode; a quick tap lands on BACK and does nothing.
-*   **Transport**: unicast to the paired MAC, encrypted by ESP-NOW with the derived LMK. Messages up to 16 KB go in 240-byte parts; the receiver ACKs a complete message; without an ACK in 1.2 s the whole message is resent (up to 3 times). Duplicates are ignored (and ACKed again). The radio callback only copies frames into a queue; everything else runs in the mode's loop.
-*   **Air frame**: `[0xC1][0xB0][version=2][type][id lo][id hi][part][total][data]`, type 1 = data, 2 = ACK, 3 = pairing (data = 32-byte public key), 4 = remote-link macro.
-*   **Serial protocol (agent <-> ESP)**, one line per message, clipboard text in base64 so newlines and accents survive:
-    *   agent -> ESP: `PING` | `SEND <base64>` (any other line is sent as plain text, handy for Serial Monitor tests)
-    *   ESP -> agent: `PONG v2 paired=<0|1> code=<nnnn>` | `RECV <id> <base64>` | `SENT <id> OK|FAIL` | `ERR <reason>` | `INFO <text>`
-*   **Agent**: finds the ESP by the Espressif USB VID (or takes the port as an argument), reconnects by itself if the ESP reboots or the cable is pulled, never sends back what it just received, and skips texts over 16 KB.
+| Mode | Sends | Accepts from the other ESP |
+|---|---|---|
+| CONTROLLER | menu macros; text/keys/data from its USB port | only data for its USB port |
+| RECEIVER | nothing | macros, text to type, data for its USB port |
+| DUPLEX | everything | everything (it is both) |
 
-## 11. Remote Link v2 (CONTROLLER -> RECEIVER)
-One ESPKey (CONTROLLER, in your hand) runs its menu macros on the PC where the other ESPKey (RECEIVER) is plugged in.
+*   **Pair once**: CONTROLLER/DUPLEX: hold the first menu item `LINK: PAIR NOW!` (afterwards it reads `LINK #code (re-pair)`); RECEIVER: hold and release on PAIR; or press **Pair** in the web app. Do both within 30 s. X25519 public keys are exchanged by broadcast and each side derives the same pair key (never sent over the air); both screens show the same 4-digit code. The pair is stored in NVS (namespace `clip`).
+*   **Menu**: on CONTROLLER/DUPLEX, holding a macro runs it on the other PC: the screen shows **DELIVERED**, **REFUSED** (other ESP locked by PIN, or it is a CONTROLLER) or **NO REPLY**. Other link events show in the menu footer for 3 s.
+*   **Transport**: unicast to the paired MAC, encrypted by ESP-NOW with the pair key. Messages up to 16 KB in 240-byte parts; the receiver answers ACK (accepted) or NACK (refused, with the reason); without an answer in 1.2 s the whole message is resent (up to 3 times). Duplicates are ignored (and ACKed again). The radio callback only queues frames; everything else runs in `linkTask`.
+*   **Air frame**: `[0xC1][0xB0][version=2][type][id lo][id hi][part][total][data]`, type 1 = data for the USB port, 2 = ACK, 3 = pairing (32-byte public key), 4 = macro, 5 = text to type, 6 = NACK (reason: 1 locked, 2 mode).
+*   **Data for the USB port** arrives as `RECV <id> <base64>` on the other ESP's USB serial. If nothing has the port open, the last message is kept and delivered when a program opens it.
+*   **Clipboard bridge** = both ESPs in DUPLEX + `agent/agent.py` on both PCs (it sends the clipboard with `SEND` and writes what arrives with `RECV`). Without the agent, the web app's **Link** tab does the same by hand. `System Config > Clipboard > Bridge: Link DUPLEX` switches to DUPLEX; devices left in the old clipboard mode migrate to DUPLEX at boot.
 
-*   **Choose the role**: `System Config > Link`, hold: the options cycle (OFF, CONTROLLER, RECEIVER); release on the one you want. The device restarts in that role (Wi-Fi and BLE turn off; the link uses the radio alone). The CONTROLLER shows a "LINK: CONTROLLER" screen at boot saying whether it is paired.
-*   **Pair once**: on the CONTROLLER, hold the first menu item `LINK: PAIR NOW!` (after pairing it reads `LINK #code (re-pair)`); on the RECEIVER, hold the button and release on PAIR. Do both within 30 s. Both screens show the same 4-digit code. It is the same pairing engine (and the same stored pair) as the Clipboard Bridge, so pairing either one pairs the other.
-*   **Use**: on the CONTROLLER, hold a macro: the screen shows "Waiting receiver..." and then **DELIVERED** (the receiver confirmed and is running it) or **NO REPLY** (receiver off, locked by PIN, or not paired). The footer shows `LNK #code` when paired.
-*   **Security**: only the paired device is accepted, the traffic is encrypted with the pair key, and a RECEIVER locked by PIN ignores everything. Macros up to 16 KB.
-*   **RECEIVER screen**: pair status, macros run and the last step. Hold for options: BACK, PAIR, EXIT LINK.
+## 11. Text commands over USB serial and BLE (`Commands.h`)
+The same commands work on the USB serial port (web app over USB, agent, Arduino Serial Monitor, PowerShell) and over BLE. One command per line; answers come back on the same channel.
+
+*   **This PC**: `T:<text>`, `K:<key or combo>`, `H:<mouse>`, `M:<id>` (menu shortcut), `STOP`, `PING` -> `PONG v2 mode=.. paired=.. code=.. layout=.. locked=..`, `REQ_HASH` -> `HASH:n`, `REQ_CONFIG` -> `CFG_START` / `CFG_PART:..` / `CFG_END`.
+*   **Other PC (link)**: `SEND <base64>` or `SENDTXT <text>` (data for its USB port), `TYPE <text>` or `TYPE64 <base64>` (it types), `RKEY <combo>`, `RMACRO <id>` (runs this menu's shortcut there), `PAIR`.
+*   **Answers**: `QUEUED <id> <bytes>`, `SENT <id> OK|FAIL|REFUSED <locked|mode>`, `ERR <reason>`, `RECV <id> <base64>`, `INFO ..`, macro progress `STEP i/n` and `DONE ok|aborted`. Other lines are firmware logs: readers ignore what they do not know.
+*   While locked by PIN only `PING`, `REQ_HASH`, `REQ_CONFIG` and `STOP` work.
+*   PowerShell example (no install): `$p = New-Object System.IO.Ports.SerialPort COM5,115200; $p.DtrEnable = $true; $p.Open(); $p.WriteLine("SENDTXT hello"); Start-Sleep 1; $p.ReadExisting(); $p.Close()` (`DtrEnable` is required: without it the ESP thinks nobody is listening).
+
+**Build settings (Arduino IDE > Tools)**: `USB Mode: USB-OTG (TinyUSB)` and `USB CDC On Boot: Enabled` (keyboard/mouse and the COM port at the same time; the sketch stops with a clear error otherwise), `Flash Size: 16MB`, `Partition Scheme: 16M Flash (2MB APP/12.5MB FATFS)` or similar with no OTA. FQBN: `esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=no_ota`. With USB-OTG the upload port is the app's COM port; if the upload does not start, hold the button (GPIO0) while plugging in.
 
 ## 12. Wi-Fi password
 Each device draws its own 8-character Wi-Fi password on first boot (stored in NVS, `system/wifi_pass`). It is shown with a QR code (phone camera joins directly) in `System Config > WiFi Info` and right after turning Wi-Fi on.

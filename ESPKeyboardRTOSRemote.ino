@@ -1,4 +1,11 @@
 #include <SPI.h> 
+
+// O ESP precisa ser teclado/mouse USB E porta COM ao mesmo tempo (pagina, agente, link).
+// Isso so funciona com a pilha USB "OTG (TinyUSB)". No modo "Hardware CDC" a COM some
+// quando o teclado liga.
+#if ARDUINO_USB_MODE
+#error "ESPKey: em Ferramentas (Tools), escolha  USB Mode: USB-OTG (TinyUSB)  e  USB CDC On Boot: Enabled"
+#endif
 #include <DNSServer.h>
 #include <Preferences.h>
 
@@ -9,7 +16,8 @@
 #include "BleHandler.h"
 #include "RadioManager.h"
 #include "MassStorage.h"
-#include "ClipboardBridge.h"
+#include "LinkEngine.h"
+#include "Commands.h"
 
 // Inicialização de hardware
 Adafruit_ST7735 tft = Adafruit_ST7735(TFT_CS, TFT_DC, TFT_RST);
@@ -191,7 +199,12 @@ void setup() {
   globalTypingDelay = preferences.getInt("typing_delay", 5);
 
   usbMscMode        = preferences.getBool("usb_msc", false);
-  clipboardMode     = preferences.getBool("clip_mode", false);
+  // Versao antiga tinha um modo "clipboard" separado: agora e o Link DUPLEX (+ agent.py)
+  if (preferences.getBool("clip_mode", false)) {
+    preferences.putBool("clip_mode", false);
+    preferences.putInt("link_mode", LINK_MODE_DUPLEX);
+    remoteLinkMode = LINK_MODE_DUPLEX;
+  }
   activeLayout      = preferences.getInt("kb_layout", LAYOUT_US);
 
   preferences.end(); // Fecha transacao NVS de leitura de boot
@@ -250,12 +263,7 @@ void setup() {
   printDiagnosticStep("ETAPA 2/4: CONFIGURATION", "SUCCESS:\nMenu parsed to RAM", ST77XX_GREEN, 2000);
 
   // --- ETAPA 3: PROTOCOLO DE RÁDIO ---
-  if (clipboardMode) {
-    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Clipboard Bridge\nInitializing ESP-NOW...", ST77XX_BLUE, 1500);
-    setupESPNowClipboard();   // inicializa a pilha ESP-NOW do clipboard
-    bleInitialized = false;
-  }
-  else if (remoteLinkMode != LINK_MODE_OFF) {
+  if (remoteLinkMode != LINK_MODE_OFF) {
     printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: ESP-NOW Link\nInitializing wireless link...", ST77XX_BLUE, 1500);
     setupLinkMode();
     bleInitialized = false;
@@ -270,19 +278,13 @@ void setup() {
     printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nSSID: " + activeSSID + "\nPass: " + wifiPassword, ST77XX_GREEN, 3000);
   }
   
-  // --- TAKEOVER DO MODO CLIPBOARD (dedicado; nao retorna) ---
-  // Apos USB HID subir (util p/ Fase 3 Type Agent), assume a ponte
-  // de clipboard: tela propria + laco de relay serial<->ESP-NOW.
-  if (clipboardMode) {
-    setupClipboardMode();
-  }
-
   // --- ETAPA 4: PILHA USB ---
   printDiagnosticStep("ETAPA 4/4: USB HID STACK", "Initializing USB Devices...", ST77XX_WHITE, 500);
   Keyboard.begin();
   Mouse.begin();
   USB.begin();
   startHidTask(); // a unica tarefa que fala com o teclado/mouse USB
+  startSerialCommands(); // comandos pela COM (pagina web, agente, Monitor Serial)
   printDiagnosticStep("ETAPA 4/4: USB HID STACK", "SUCCESS:\nUSB Controller active", ST77XX_GREEN, 2000);
 
 
@@ -296,8 +298,8 @@ void setup() {
     renderLockScreen();
   } else if (remoteLinkMode == LINK_MODE_RECEIVER) {
     renderReceiverScreen(); // Abre a tela passiva se o dongle for o receptor plugado no PC
-  } else if (remoteLinkMode == LINK_MODE_CONTROLLER) {
-    // Aviso claro de que este aparelho e o CONTROLE, e se ja esta pareado
+  } else if (remoteLinkMode == LINK_MODE_CONTROLLER || remoteLinkMode == LINK_MODE_DUPLEX) {
+    // Aviso claro do papel deste aparelho, e se ja esta pareado
     updateRadioMenuTexts();
     currentFolderId = -1;   // comeca na raiz, com o item do link em primeiro
     updateVisibleItems();
@@ -305,7 +307,7 @@ void setup() {
     char code[24];
     snprintf(code, sizeof(code), "Paired #%04u", linkPairCode());
     if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-      drawBaseScreenLayout("LINK: CONTROLLER", ST77XX_CYAN);
+      drawBaseScreenLayout(remoteLinkMode == LINK_MODE_DUPLEX ? "LINK: DUPLEX" : "LINK: CONTROLLER", ST77XX_CYAN);
       tft.setCursor(5, 22);
       tft.setTextColor(paired ? ST77XX_GREEN : ST77XX_RED);
       tft.print(paired ? code : "NOT PAIRED");
@@ -313,7 +315,12 @@ void setup() {
       tft.setCursor(5, 34);
       tft.print(paired ? "Hold a macro: it runs" : "Hold the first item");
       tft.setCursor(5, 44);
-      tft.print(paired ? "on the receiver PC." : "'LINK: PAIR NOW!'");
+      tft.print(paired ? "on the other PC." : "'LINK: PAIR NOW!'");
+      if (remoteLinkMode == LINK_MODE_DUPLEX) {
+        tft.setCursor(5, 56);
+        tft.setTextColor(ST77XX_DARKGREY);
+        tft.print("COM: web page / agent");
+      }
       xSemaphoreGive(spiMutex);
     }
     delay(3000);
@@ -352,7 +359,7 @@ void loop() {
   BleCommand cmd;
   if (xQueueReceive(bleCommandQueue, &cmd, 0) == pdTRUE) {
     if (cmd == CMD_SYNC_CONFIG) {
-      transmitConfigFile();
+      transmitConfig(SRC_BLE);
     }
   }
 

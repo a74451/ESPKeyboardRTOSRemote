@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ESPKey Remote</title>
-  <meta name="description" content="Control your ESPKey (ESP32-S3 USB keyboard and mouse) over Bluetooth: shortcuts, live typing and a touchpad.">
+  <meta name="description" content="Control your ESPKey (ESP32-S3 USB keyboard and mouse) over Bluetooth or USB: shortcuts, live typing, a touchpad and a link to a second PC.">
   <meta name="theme-color" content="#0f172a">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="app.css?v=2">
+  <link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
   <header class="top">
@@ -23,6 +23,13 @@
 
   <!-- what the ESPKey is doing / last event -->
   <div id="statusbar" class="statusbar">Not connected. Open the Device tab to connect.</div>
+
+  <!-- with the link (USB + CONTROLLER/DUPLEX): where shortcuts and typing go -->
+  <div id="targetBar" class="targetbar" hidden>
+    <span>Send to</span>
+    <button data-target="here" class="on">Here (this ESP)</button>
+    <button data-target="there">There (other ESP)</button>
+  </div>
 
   <main>
     <!-- SHORTCUTS -->
@@ -119,7 +126,42 @@
         <button id="mMiddle" class="mbtn small">Middle</button>
         <button id="mRight" class="mbtn">Right</button>
       </div>
+      <p id="mouseNote" class="hint" hidden>The mouse always acts here (on the PC of this ESP).</p>
       <label class="slider">Speed <input id="sens" type="range" min="0.5" max="4" step="0.1" value="1.8"> <output id="sensOut">1.8×</output></label>
+    </section>
+
+    <!-- LINK (second PC, through the paired ESP) -->
+    <section id="tab-link" class="tab">
+      <div class="block">
+        <h3>Link</h3>
+        <dl class="facts">
+          <dt>This ESP</dt><dd id="lkMode">Not connected</dd>
+          <dt>Pair</dt><dd id="lkPair">—</dd>
+        </dl>
+        <p id="lkHint" class="hint"></p>
+        <div class="row">
+          <button id="btnPair">Pair (30 s)</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Send to the other PC</h3>
+        <textarea id="lkText" rows="5" placeholder="Write or paste text…"></textarea>
+        <div class="row">
+          <button id="btnLkSend" class="primary" title="Arrives in this tab on the other PC (or in its clipboard, with agent.py)">Send</button>
+          <button id="btnLkType" title="The other ESP types it where the cursor is">Type it there</button>
+          <button id="btnLkPaste">Paste from clipboard</button>
+          <span id="lkCount" class="hint"></span>
+        </div>
+        <p id="lkInfo" class="hint"></p>
+      </div>
+
+      <div class="block">
+        <h3>Received</h3>
+        <label class="check"><input id="lkAutoCopy" type="checkbox"> Copy to the clipboard automatically (while this window is in front)</label>
+        <div id="lkInbox"></div>
+        <p id="lkEmpty" class="empty">Nothing received yet.</p>
+      </div>
     </section>
 
     <!-- DEVICE -->
@@ -129,9 +171,12 @@
         <p id="devName" class="hint">No device yet.</p>
         <div class="row">
           <button id="btnConnect" class="primary">Connect via Bluetooth</button>
+          <button id="btnUsb" class="primary">Connect via USB</button>
           <button id="btnDisconnect" hidden>Disconnect</button>
         </div>
+        <p class="hint">Bluetooth: phone or PC near the ESPKey (BLE mode). USB: the ESPKey plugged into this computer (any mode; needed for the Link).</p>
         <p id="noBle" class="warn" hidden>This browser can't use Bluetooth. Use Chrome or Edge on Android, Windows, macOS, Linux or ChromeOS. iPhone and iPad are not supported.</p>
+        <p id="noUsb" class="hint" hidden>USB needs Chrome or Edge on a computer.</p>
       </div>
 
       <div class="block">
@@ -149,7 +194,7 @@
 
       <div class="block" id="installBlock" hidden>
         <h3>Install</h3>
-        <p class="hint">Install ESPKey Remote as an app: it opens full screen and works offline (Bluetooth still needs the device nearby).</p>
+        <p class="hint">Install ESPKey Remote as an app: it opens full screen and works offline (the device still needs to be nearby or plugged in).</p>
         <button id="btnInstall" class="primary">Install app</button>
       </div>
 
@@ -166,9 +211,10 @@
     <button data-tab="shortcuts" class="active"><span>⚡</span>Shortcuts</button>
     <button data-tab="keyboard"><span>⌨</span>Keyboard</button>
     <button data-tab="mouse"><span>🖱</span>Mouse</button>
+    <button data-tab="link"><span>⇄</span>Link</button>
     <button data-tab="device"><span>⚙</span>Device</button>
   </nav>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

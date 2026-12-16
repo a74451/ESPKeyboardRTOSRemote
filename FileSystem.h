@@ -234,11 +234,12 @@ void appendSystemMenu(){
   if (remoteLinkMode == LINK_MODE_OFF) linkLabel += "[OFF]";
   else if (remoteLinkMode == LINK_MODE_CONTROLLER) linkLabel += "[CTRL]";
   else if (remoteLinkMode == LINK_MODE_RECEIVER) linkLabel += "[RECV]";
+  else if (remoteLinkMode == LINK_MODE_DUPLEX) linkLabel += "[DUPLEX]";
   menuDatabase.push_back({linkLabel, "SYSTEM_TOGGLE_LINK", false, configFolderId, linkSelectId});
 
-  // CONTROLLER: item de pareamento na RAIZ do menu (updateVisibleItems o coloca em primeiro).
+  // CONTROLLER/DUPLEX: item de pareamento na RAIZ do menu (updateVisibleItems o coloca em primeiro).
   // O texto mostra o estado ("LINK: PAIR NOW!" / "LINK #1234 (re-pair)"). O par vale tambem para o clipboard.
-  if (remoteLinkMode == LINK_MODE_CONTROLLER) {
+  if (remoteLinkMode == LINK_MODE_CONTROLLER || remoteLinkMode == LINK_MODE_DUPLEX) {
     int linkPairId = menuDatabase.size();
     menuDatabase.push_back({"LINK: PAIR NOW!", "SYSTEM_LINK_PAIR", false, -1, linkPairId});
   }
@@ -255,7 +256,7 @@ void appendSystemMenu(){
 
     // 8.1 Activate Bridge (o mais usado -> primeiro)
     int actBridgeId = menuDatabase.size();
-    menuDatabase.push_back({"Activate Bridge", "SYSTEM_CLIPBOARD", false, clipFolderId, actBridgeId});
+    menuDatabase.push_back({"Bridge: Link DUPLEX", "SYSTEM_CLIPBOARD", false, clipFolderId, actBridgeId});
 
     // 8.2 Install Python (Win)
     int instPyId = menuDatabase.size();

@@ -120,3 +120,16 @@ details[open] > summary::before { content: "▾ "; }
   .pad-wrap { height: 420px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* link: where shortcuts/typing go */
+.targetbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: #0b1324; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.targetbar[hidden] { display: none; }
+.targetbar button { border: 1px solid var(--line); background: #16213a; border-radius: 99px; padding: 6px 12px; font-size: 13px; }
+.targetbar button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+body.remote .statusbar { border-left: 4px solid #f59e0b; }
+.inmsg { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; background: #0f1a30; }
+.inhead { font-size: 12px; color: var(--muted); }
+.inmsg pre { margin: 6px 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); }
+.oktxt { color: #6ee7b7; }
+.badtxt { color: #fca5a5; }

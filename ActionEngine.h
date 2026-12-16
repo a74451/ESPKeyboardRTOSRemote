@@ -646,6 +646,11 @@ static unsigned long hidLastStepDraw = 0;
 static void showStep(const String& text, bool force = false) {
   if (!hidShowSteps) return;
   if (!force && millis() - hidLastStepDraw < 120) return;
+  // Andamento para a pagina (COM/BLE): so o contador, nunca o texto (pode ter senha)
+  if (text.startsWith("Step ")) {
+    int c = text.indexOf(':');
+    deviceProtoLine("STEP " + text.substring(5, c > 5 ? c : text.length()));
+  }
   if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(5)) != pdTRUE) return;
   hidLastStepDraw = millis();
   String t = text;
@@ -681,6 +686,7 @@ static String describeStep(JsonVariant v) {
 }
 
 static void drawMacroRunning(bool remote) {
+  menuOnScreen = false;
   if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
     tft.fillScreen(ST77XX_BLACK);
     tft.setCursor(5, 30);
@@ -773,8 +779,10 @@ void hidTask(void* pv) {
         hidShowSteps = false;
         releaseAllHid();
         if (abortRequested()) {
+          deviceProtoLine("DONE aborted");
           // cancelado: o stopActiveMacro (botao) mostra a mensagem e volta ao menu
         } else {
+          deviceProtoLine("DONE ok");
           returnToScreen();
         }
         break;

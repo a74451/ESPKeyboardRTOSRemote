@@ -18,7 +18,6 @@ bool bootDiagEnabled = false;
 int remoteLinkMode = LINK_MODE_OFF;
 uint8_t broadcastAddress[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}; // Endereço de transmissão geral
 unsigned long pendingRebootTime = 0; 
-bool clipboardMode = false; // Persistido na NVS como "clip_mode"
 
 extern void setupBLE();
 extern void setupWiFiAndServer();
@@ -63,6 +62,7 @@ void updateRadioMenuTexts() {
       if (remoteLinkMode == LINK_MODE_OFF) linkLabel += "[OFF]";
       else if (remoteLinkMode == LINK_MODE_CONTROLLER) linkLabel += "[CTRL]";
       else if (remoteLinkMode == LINK_MODE_RECEIVER) linkLabel += "[RECV]";
+      else if (remoteLinkMode == LINK_MODE_DUPLEX) linkLabel += "[DUPLEX]";
       menuDatabase[i].name = linkLabel;
     } else if (menuDatabase[i].content == "SYSTEM_LINK_PAIR") {
       char lk[28];

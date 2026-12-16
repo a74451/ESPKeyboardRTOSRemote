@@ -147,6 +147,21 @@
               <p class="text-sm text-slate-400">This mode deactivates the Wi-Fi stack, reducing current draw and RF noise. Use standard Web-BLE clients in Google Chrome to send direct keyboard characters, execute virtual trackpad gestures, or trigger macro routines.</p>
             </div>
           </div>
+          <div class="bg-slate-950/40 p-5 rounded-xl border border-slate-800 flex flex-col md:flex-row gap-4 items-start">
+            <div class="bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/20 text-emerald-400 text-xl"><i class="fa-brands fa-usb"></i></div>
+            <div class="space-y-1">
+              <h4 class="font-bold text-white">USB connection (any mode)</h4>
+              <p class="text-sm text-slate-400">In Chrome or Edge on a computer, the ESPKey Remote app can also connect through the USB cable (<b>Device &gt; Connect via USB</b>). Everything works the same as over Bluetooth, faster, and it keeps working while the radio is busy with the Link. Close the Arduino Serial Monitor or <code>agent.py</code> first: only one program can use the port.</p>
+            </div>
+          </div>
+          <div class="bg-slate-950/40 p-5 rounded-xl border border-slate-800 flex flex-col md:flex-row gap-4 items-start">
+            <div class="bg-amber-500/10 p-3 rounded-xl border border-amber-500/20 text-amber-400 text-xl"><i class="fa-solid fa-right-left"></i></div>
+            <div class="space-y-1">
+              <h4 class="font-bold text-white">Link between two PCs (CONTROLLER, RECEIVER, DUPLEX)</h4>
+              <p class="text-sm text-slate-400">Two ESPKeys, one on each PC. <b>System Config &gt; Link</b>: hold and release on the role. <b>CONTROLLER</b> sends (its menu macros run on the other PC), <b>RECEIVER</b> only receives, <b>DUPLEX</b> does both. Pair once: hold <b>LINK: PAIR NOW!</b> (or PAIR on the receiver, or <b>Pair</b> in the app) on both within 30 s; both show the same code. The traffic is encrypted and only the paired device is accepted.</p>
+              <p class="text-sm text-slate-400">With the app connected by USB, the <b>Link</b> tab sends text to the other PC (it appears in the other app's Link tab, ready to copy) or makes the other ESP type it, and the <b>Send to: There</b> switch sends shortcuts and typing to the other PC. The clipboard bridge is DUPLEX on both plus <code>agent.py</code> on both PCs.</p>
+            </div>
+          </div>
         </div>
       </section>
 
