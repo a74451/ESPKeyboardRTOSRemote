@@ -637,6 +637,49 @@ void executeStepElement(String element, int delayMs) {
   }
 }
 
+// ---------- Retorno no display: a etapa atual da macro ----------
+// So para macros (texto tecla a tecla da web/BLE nao mexe na tela). Desenho limitado a
+// ~8 por segundo e sem esperar: se a tela estiver ocupada, pula (nao atrasa a digitacao).
+static bool hidShowSteps = false;
+static unsigned long hidLastStepDraw = 0;
+
+static void showStep(const String& text, bool force = false) {
+  if (!hidShowSteps) return;
+  if (!force && millis() - hidLastStepDraw < 120) return;
+  if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(5)) != pdTRUE) return;
+  hidLastStepDraw = millis();
+  String t = text;
+  t.replace("\n", " ");    // quebra de linha real
+  t.replace("\\n", " ");   // \n escrito no JSON da macro
+  int maxChars = tft.width() / 6 - 1;
+  if ((int)t.length() > maxChars) t = t.substring(0, maxChars - 1) + ">";
+  tft.fillRect(0, 64, tft.width(), 10, ST77XX_BLACK);
+  tft.setCursor(5, 64);
+  tft.setTextSize(1);
+  tft.setTextColor(ST77XX_GREEN);
+  tft.print(t);
+  xSemaphoreGive(spiMutex);
+}
+
+// Descricao curta de um passo da macro, para a tela
+static String describeStep(JsonVariant v) {
+  if (v.is<const char*>()) {
+    String e = v.as<String>();
+    if (e.startsWith("H:")) return "Mouse " + e.substring(2);
+    if (e.startsWith("ALT:")) return "Alt code " + e.substring(4);
+    if (e.startsWith("HOLD:") || e.startsWith("RELEASE:")) return e;
+    if (e.startsWith("KEY_")) return e.substring(4);
+    return "Type \"" + e + "\"";
+  }
+  if (v.is<JsonObject>()) {
+    if (!v["delay"].isNull()) return "Wait " + String(v["delay"].as<int>()) + " ms";
+    if (!v["delay_random"].isNull()) return "Wait (random)";
+    if (!v["typing_delay"].isNull()) return "Speed " + String(v["typing_delay"].as<int>()) + " ms";
+    if (!v["loop"].isNull()) return "Loop";
+  }
+  return "...";
+}
+
 static void drawMacroRunning(bool remote) {
   if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
     tft.fillScreen(ST77XX_BLACK);
@@ -654,8 +697,8 @@ static void runMacroJson(const String& json) {
   JsonDocument doc;
   DeserializationError error = deserializeJson(doc, json);
   int currentTypingDelay = globalTypingDelay;
-  if (error) { executeStepElement(json, currentTypingDelay); return; }
-  if (doc.is<const char*>()) { executeStepElement(doc.as<String>(), currentTypingDelay); return; }
+  if (error) { showStep("Run: " + json, true); executeStepElement(json, currentTypingDelay); return; }
+  if (doc.is<const char*>()) { showStep("Run: " + doc.as<String>(), true); executeStepElement(doc.as<String>(), currentTypingDelay); return; }
   if (!doc.is<JsonArray>()) return;
 
   JsonArray arr = doc.as<JsonArray>();
@@ -682,9 +725,12 @@ static void runMacroJson(const String& json) {
       }
       xSemaphoreGive(spiMutex);
     }
+    int stepNum = 0, stepTotal = arr.size();
     for (JsonVariant val : arr) {
       if (abortRequested()) break;
       while (macroPaused && !abortRequested()) vTaskDelay(pdMS_TO_TICKS(100));
+      stepNum++;
+      showStep("Step " + String(stepNum) + "/" + String(stepTotal) + ": " + describeStep(val), stepNum == 1);
       if (val.is<const char*>()) {
         executeStepElement(val.as<String>(), currentTypingDelay);
       } else if (val.is<JsonObject>()) {
@@ -722,9 +768,15 @@ void hidTask(void* pv) {
       case JOB_MACRO:
       case JOB_REMOTE_MACRO:
         drawMacroRunning(j->type == JOB_REMOTE_MACRO);
+        hidShowSteps = true;
         runMacroJson(j->payload);
+        hidShowSteps = false;
         releaseAllHid();
-        returnToScreen();
+        if (abortRequested()) {
+          // cancelado: o stopActiveMacro (botao) mostra a mensagem e volta ao menu
+        } else {
+          returnToScreen();
+        }
         break;
       case JOB_TEXT:
         typeText(j->payload);

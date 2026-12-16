@@ -37,6 +37,8 @@ void setBLEState(bool enable);
 // --- FUNÇÃO RECEPTORA ESP-NOW (Roda no Dongle alvo plugged no PC) ---
 void OnDataRecv(const esp_now_recv_info_t * recv_info, const uint8_t *incomingData, int len) {
   if (remoteLinkMode != LINK_MODE_RECEIVER) return;
+  // Pacotes da ponte de clipboard (comecam com 0xC1 0xB0) nao sao macros: ignora
+  if (len >= 2 && incomingData[0] == 0xC1 && incomingData[1] == 0xB0) return;
   
   char message[len + 1];
   memcpy(message, incomingData, len);

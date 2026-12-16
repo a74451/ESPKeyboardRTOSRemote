@@ -112,3 +112,17 @@ The Web Control Panel updates system parameters asynchronously using AJAX calls 
 *   **`MassStorage.h`**: Implements the USB Mass Storage Class (MSC) mode, exposing the MicroSD card directly to a computer as a removable storage device.
 *   **`WebHTML.h` / `WebCSS.h` / `WebJS.h`**: Embedded frontend assets served to client browsers for device administration.
 *   **`profiles/`**: Pre-configured macro suites (e.g., `sysadmin.json`, `gaming.json`, `demo.json`) read from storage.
+
+---
+
+## 10. Clipboard Bridge v2 (ESP-NOW, paired and encrypted)
+Two ESPKeys (one per PC) keep both clipboards in sync, in both directions. Each PC runs `agent/agent.py`, which talks to its ESP over USB serial.
+
+*   **Enter the mode**: `System Config > Clipboard > Activate Bridge` (hold 3 s). The device reboots into the bridge screen.
+*   **Pair once**: on BOTH devices, hold the button ~1.5 s and release (within 30 s of each other). They exchange X25519 public keys by broadcast and each derives the same pair key, which never travels over the air. Both screens show the same 4-digit code: check that it matches. The pair is stored in NVS (namespace `clip`). Holding 3 s exits the mode.
+*   **Transport**: unicast to the paired MAC, encrypted by ESP-NOW with the derived LMK. Messages up to 16 KB go in 240-byte parts; the receiver ACKs a complete message; without an ACK in 1.2 s the whole message is resent (up to 3 times). Duplicates are ignored (and ACKed again). The radio callback only copies frames into a queue; everything else runs in the mode's loop.
+*   **Air frame**: `[0xC1][0xB0][version=2][type][id lo][id hi][part][total][data]`, type 1 = data, 2 = ACK, 3 = pairing (data = 32-byte public key). The remote-link receiver ignores frames starting with `0xC1 0xB0`.
+*   **Serial protocol (agent <-> ESP)**, one line per message, clipboard text in base64 so newlines and accents survive:
+    *   agent -> ESP: `PING` | `SEND <base64>` (any other line is sent as plain text, handy for Serial Monitor tests)
+    *   ESP -> agent: `PONG v2 paired=<0|1> code=<nnnn>` | `RECV <id> <base64>` | `SENT <id> OK|FAIL` | `ERR <reason>` | `INFO <text>`
+*   **Agent**: finds the ESP by the Espressif USB VID (or takes the port as an argument), reconnects by itself if the ESP reboots or the cable is pulled, never sends back what it just received, and skips texts over 16 KB.

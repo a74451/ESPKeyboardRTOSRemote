@@ -59,7 +59,7 @@
 
 // --- Definições de Memória e Transmissão ---
 #define SERIAL_RX_BUF_SIZE     4096  // Tamanho do buffer circular da porta serial
-#define CLIPBOARD_MAX_TEXT     4096  // Teto máximo para strings de clipboard/payloads
+#define CLIPBOARD_MAX_TEXT     16384 // Teto do texto da ponte de clipboard (CB_MAX_MSG em ClipboardBridge.h)
 #define STACK_SIZE_HID         6144  // tarefa unica do teclado/mouse (macros, texto, instaladores)
 #define STACK_SIZE_BUTTON      6144  // tambem recarrega o menu (JSON) quando a web salva
 #define STACK_SIZE_DISPLAY     2048 
