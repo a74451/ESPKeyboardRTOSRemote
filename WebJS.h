@@ -14,19 +14,26 @@ function openTab(tabName, btn) {
 }
 
 let lastLength = 0;
+// As teclas vao uma de cada vez, na ordem: a proxima requisicao so sai quando a anterior
+// termina (requisicoes em paralelo podiam chegar fora de ordem e trocar letras).
+let typingChain = Promise.resolve();
+function sendTyping(url) {
+  typingChain = typingChain.then(() => fetch(url)).catch(() => {});
+}
+
 function sendChar(input) {
   let text = input.value;
   if (text.length > lastLength) {
     let newChar = text.substring(lastLength);
-    fetch('/type?c=' + encodeURIComponent(newChar));
+    sendTyping('/type?c=' + encodeURIComponent(newChar));
   } else if (text.length < lastLength) {
-    fetch('/type?c=BACKSPACE');
+    sendTyping('/type?c=BACKSPACE&n=' + (lastLength - text.length));
   }
   lastLength = text.length;
 }
 
 function sendEnter() {
-  fetch('/type?c=ENTER');
+  sendTyping('/type?c=ENTER');
   const input = document.getElementById("realtime_input");
   input.value = "";
   lastLength = 0;

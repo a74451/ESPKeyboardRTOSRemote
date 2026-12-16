@@ -97,7 +97,11 @@ void handleSetSys(AsyncWebServerRequest *request) {
     preferences.putInt("rotation", rotationSetting);
     preferences.end();
     
-    updateRadioMenuTexts(); // Atualiza os textos internos na memória
+    // Atualiza os textos do menu com o spiMutex (a tela le esses textos ao mesmo tempo)
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      updateRadioMenuTexts();
+      xSemaphoreGive(spiMutex);
+    }
 
     // --- EVITA SOBREPOSIÇÃO: Limpa a tela física e força o redesenho ---
     if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
@@ -127,29 +131,27 @@ void handleType(AsyncWebServerRequest *request) {
     return;
   }
   
+  // Tudo vai para a fila do teclado (a tarefa da rede nunca digita nem espera)
   if (request->hasParam("c")) {
     String character = request->getParam("c")->value();
-    
-    if (xSemaphoreTake(usbMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-      if (character == "BACKSPACE") {
-        Keyboard.write(KEY_BACKSPACE);
-      } else if (character == "ENTER") {
-        Keyboard.write(KEY_RETURN);
-      } else {
-        Keyboard.print(character);
-      }
-      xSemaphoreGive(usbMutex);
+    int n = request->hasParam("n") ? request->getParam("n")->value().toInt() : 1;
+    if (n < 1) n = 1;
+    if (n > 200) n = 200;
+    bool ok = true;
+    if (character == "BACKSPACE") {
+      for (int i = 0; i < n && ok; i++) ok = queueKey("KEY_BACKSPACE");
+    } else if (character == "ENTER") {
+      ok = queueKey("KEY_RETURN");
+    } else {
+      ok = queueText(character); // texto literal, no layout escolhido
     }
-    request->send(200, "text/plain", "OK");
+    request->send(ok ? 200 : 503, "text/plain", ok ? "OK" : "Busy");
   } 
   else if (request->hasParam("block", true)) {
+    // Bloco de texto: digitado como TEXTO (sem interpretar KEY_, '+', H: etc.)
     String block = request->getParam("block", true)->value();
-    
-    // Para blocos de texto, despachamos para a fila assíncrona do ActionEngine no Core 1
-    // Isso evita o travamento da thread de rede por delay() e previne reboots de Watchdog.
-    executeAction(block);
-    
-    request->send(200, "text/plain", "Despatched Block Typing");
+    bool ok = queueText(block);
+    request->send(ok ? 200 : 503, "text/plain", ok ? "Queued" : "Busy");
   } 
   else {
     request->send(400, "text/plain", "Invalid Request");
@@ -164,12 +166,20 @@ void handleExecuteShortcut(AsyncWebServerRequest *request) {
   }
   if (request->hasParam("id")) {
     int id = request->getParam("id")->value().toInt();
-    if (id >= 0 && id < (int)menuDatabase.size()) {
-      if (!menuDatabase[id].isFolder) {
-        executeAction(menuDatabase[id].content);
-        request->send(200, "text/plain", "OK");
-        return;
+    String content;
+    bool found = false;
+    // O menu so muda com o spiMutex na mao (loadConfiguration): le uma copia protegida
+    if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+      if (id >= 0 && id < (int)menuDatabase.size() && !menuDatabase[id].isFolder) {
+        content = menuDatabase[id].content;
+        found = true;
       }
+      xSemaphoreGive(spiMutex);
+    }
+    if (found) {
+      executeAction(content);
+      request->send(200, "text/plain", "OK");
+      return;
     }
     request->send(400, "text/plain", "Invalid ID");
   } else {
@@ -199,24 +209,10 @@ void handleSave(AsyncWebServerRequest *request) {
     }
     
     if (writeSuccess) {
-      stopActiveMacro();
-      
-      // SUSPENSÃO SEGURA: Desativa temporariamente a escrita concorrente no display
-      if (displayTaskHandle != NULL) {
-        vTaskSuspend(displayTaskHandle);
-      }
-
-      loadConfiguration(); // Reconstrói o menuDatabase com segurança
-
-      // Retoma a thread do display
-      if (displayTaskHandle != NULL) {
-        vTaskResume(displayTaskHandle);
-      }
-
-      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-        renderDisplay();
-        xSemaphoreGive(spiMutex);
-      }
+      // O menu e recarregado pela tarefa do botao (a mesma que navega nele). Antes isto
+      // rodava aqui e travava: renderDisplay() pegava o spiMutex que ja estava na mao.
+      configReloadRequested = true;
+      xSemaphoreGive(buttonSemaphore);
       
       String redirectHtml = "<!DOCTYPE html><html><head><meta charset='utf-8'>";
       redirectHtml += "<meta name='viewport' content='width=device-width, initial-scale=1'>";

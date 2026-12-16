@@ -30,10 +30,9 @@ int rotationSetting = 1;
 String activeSSID = ""; 
 
 // Gerenciadores de Tarefas e Sinais do FreeRTOS
-TaskHandle_t macroTaskHandle = NULL;
 TaskHandle_t displayTaskHandle = NULL;
-String activeMacroJson = "";
 volatile bool macroPaused = false;
+volatile bool configReloadRequested = false;
 
 SemaphoreHandle_t buttonSemaphore = NULL;
 QueueHandle_t bleCommandQueue = NULL;
@@ -62,12 +61,23 @@ void buttonTask(void *pvParameters) {
   while (true) {
     // Dorme profundamente até receber o sinal da interrupção física
     if (xSemaphoreTake(buttonSemaphore, portMAX_DELAY) == pdTRUE) {
+      // Pedido da web (configuracao salva): o menu e recarregado AQUI, na mesma tarefa
+      // que navega nele, para a lista nunca mudar no meio de um clique.
+      if (configReloadRequested) {
+        configReloadRequested = false;
+        stopActiveMacro();
+        loadConfiguration();
+        resetScroll();
+        renderDisplay();
+        continue;
+      }
+
       // Filtro de Debounce por Hardware (150ms)
       if (millis() - lastPressTime < 150) continue;
       lastPressTime = millis();
 
-      // Botão de Pânico: Se houver macro rodando, qualquer toque para tudo imediatamente!
-      if (macroTaskHandle != NULL) {
+      // Botão de Pânico: se houver macro ou digitação em andamento, qualquer toque cancela tudo
+      if (isHidBusy()) {
         stopActiveMacro();
         continue;
       }
@@ -147,6 +157,7 @@ void setup() {
   usbMutex = xSemaphoreCreateMutex();
   buttonSemaphore = xSemaphoreCreateBinary();
   bleCommandQueue = xQueueCreate(10, sizeof(BleCommand)); 
+  setupHidQueue(); // fila do teclado/mouse: existe antes de qualquer radio poder pedir algo
   
   // Configuração física das linhas de controle do Display e Botão
   pinMode(TFT_CS, OUTPUT);
@@ -261,6 +272,7 @@ void setup() {
   Keyboard.begin();
   Mouse.begin();
   USB.begin();
+  startHidTask(); // a unica tarefa que fala com o teclado/mouse USB
   printDiagnosticStep("ETAPA 4/4: USB HID STACK", "SUCCESS:\nUSB Controller active", ST77XX_GREEN, 2000);
 
 

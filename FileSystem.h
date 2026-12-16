@@ -435,35 +435,33 @@ void loadConfiguration() {
     xSemaphoreGive(spiMutex);
   }
 
-  menuDatabase.clear();
-
-  if (!readSuccess) {
-    menuDatabase.push_back({"JSON Error", "", false, -1, 0});
-    appendSystemMenu();
-    updateVisibleItems();
-    return;
-  }
-
-  JsonObject rootObj = doc.as<JsonObject>();
-  parseJsonItem(-1, rootObj);
-
-  appendSystemMenu();
-
-  // Inicializa o menu com as opções da raiz
-  currentFolderId = -1;
-  
-  // Se o recurso de salvar pasta estiver ativo, tenta recuperar o estado anterior
+  // A lista do menu so muda com o spiMutex na mao: a tela (scroll), o renderDisplay e a
+  // web (/execute) leem o menu com ele. Assim ninguem le a lista no meio da troca.
+  int savedFolder = -1;
   if (saveFolderEnabled) {
     preferences.begin("system", true);
-    int savedFolder = preferences.getInt("folder_id", -1);
+    savedFolder = preferences.getInt("folder_id", -1);
     preferences.end();
-    // Valida se o ID recuperado ainda existe e é uma pasta na árvore carregada
-    if (savedFolder >= 0 && (size_t)savedFolder < menuDatabase.size() && menuDatabase[savedFolder].isFolder) {
-      currentFolderId = savedFolder;
-    }
   }
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    menuDatabase.clear();
+    currentFolderId = -1;
 
-  updateVisibleItems();
+    if (!readSuccess) {
+      menuDatabase.push_back({"JSON Error", "", false, -1, 0});
+      appendSystemMenu();
+    } else {
+      JsonObject rootObj = doc.as<JsonObject>();
+      parseJsonItem(-1, rootObj);
+      appendSystemMenu();
+      // Se o recurso de salvar pasta estiver ativo, volta para a pasta anterior (se ainda existir)
+      if (savedFolder >= 0 && (size_t)savedFolder < menuDatabase.size() && menuDatabase[savedFolder].isFolder) {
+        currentFolderId = savedFolder;
+      }
+    }
+    updateVisibleItems();
+    xSemaphoreGive(spiMutex);
+  }
 }
 
 // Função recursiva para substituir as ações (folhas) pelos IDs de banco correspondentes

@@ -46,12 +46,13 @@ void OnDataRecv(const esp_now_recv_info_t * recv_info, const uint8_t *incomingDa
   Serial.print("[ESP-NOW] Received Remote Macro: ");
   Serial.println(receivedPayload);
 
+  // Bloqueado por PIN: nao executa nada vindo do ar
+  if (isDeviceLocked) return;
+
+  // Este callback roda na tarefa do Wi-Fi: so entrega o pedido para a fila do teclado
+  // (a tela "REMOTE TRIGGERED" e a digitacao acontecem na hidTask).
   if (receivedPayload.length() > 0) {
-    // Feedback visual rápido no visor do Dongle Alvo de que está executando
-    drawMessageScreen("REMOTE TRIGGERED!\nExecuting macro...", ST77XX_YELLOW, -1, 1);
-    
-    // Executa a macro dinamicamente no computador host
-    executeAction(receivedPayload); 
+    queueRemoteMacro(receivedPayload);
   }
 }
 

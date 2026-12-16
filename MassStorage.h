@@ -169,8 +169,10 @@ void setupMassStorageMode() {
 
   USB.begin();
 
-  // Ocupacao inicial do cartao (reamostrada a cada ciclo)
+  // Ocupacao do cartao lida UMA vez, antes do PC comecar a gravar setores direto.
+  // (Ler o FAT durante a gravacao do PC disputa o cartao e pode ser lento em cartoes grandes.)
   uint64_t totalBytes = SD_MMC.totalBytes();
+  int usedPercentAtStart = totalBytes > 0 ? (int)((SD_MMC.usedBytes() * 100ULL) / totalBytes) : 0;
 
   // Amostragem de velocidade
   uint32_t lastBytes = 0;
@@ -194,13 +196,7 @@ void setupMassStorageMode() {
         speed = 0.0f;
       }
 
-      // Ocupacao (indicador de contexto; pode defasar durante escrita do PC)
-      int usedPercent = 0;
-      if (totalBytes > 0) {
-        usedPercent = (int)((SD_MMC.usedBytes() * 100ULL) / totalBytes);
-      }
-
-      drawMscStatus(activity, formatSpeed(speed), usedPercent);
+      drawMscStatus(activity, formatSpeed(speed), usedPercentAtStart);
     }
 
     // --- Deteccao de retencao para sair do modo ---

@@ -60,8 +60,8 @@
 // --- Definições de Memória e Transmissão ---
 #define SERIAL_RX_BUF_SIZE     4096  // Tamanho do buffer circular da porta serial
 #define CLIPBOARD_MAX_TEXT     4096  // Teto máximo para strings de clipboard/payloads
-#define STACK_SIZE_MACRO       4096 
-#define STACK_SIZE_BUTTON      3072 
+#define STACK_SIZE_HID         6144  // tarefa unica do teclado/mouse (macros, texto, instaladores)
+#define STACK_SIZE_BUTTON      6144  // tambem recarrega o menu (JSON) quando a web salva
 #define STACK_SIZE_DISPLAY     2048 
 
 struct MenuItem {
@@ -91,10 +91,9 @@ extern TaskHandle_t displayTaskHandle;
 // Assinaturas de controle de tarefas
 void IRAM_ATTR buttonISR();
 
-// Controle de Automações em Segundo Plano
-extern TaskHandle_t macroTaskHandle;
-extern String activeMacroJson;
+// Controle de Automações em Segundo Plano (fila unica em ActionEngine.h)
 extern volatile bool macroPaused;
+extern volatile bool configReloadRequested; // web salvou o JSON: a tarefa do botao recarrega o menu
 
 // Declaração de variáveis globais
 extern Adafruit_ST7735 tft;
@@ -171,8 +170,19 @@ void setWiFiState(bool enable);
 void setBLEState(bool enable);
 void setSaveFolderState(bool enable); 
 void drawMessageScreen(String message, uint16_t color, int textY = -1, int textSize = 1);
-void executeAction(String jsonStr); 
-void stopActiveMacro(); 
+void executeAction(String jsonStr);   // macro: substitui a que estiver rodando
+void stopActiveMacro();               // cancela tudo (botao de panico)
+bool isHidBusy();
+void cancelAllHid();
+bool queueText(const String& text);   // texto literal, na ordem
+bool queueKey(const String& keyName);
+bool queueMouse(const String& cmd);
+void queueRemoteMacro(const String& jsonStr);
+void queueInstallCommand(const char* cmd, const String& feedback);
+void queueAgentDirect();
+void queueAgentOffline();
+void setupHidQueue();
+void startHidTask();
 void updateRadioMenuTexts();
 void resetScroll();
 void renderLockScreen();

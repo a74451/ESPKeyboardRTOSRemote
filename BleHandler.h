@@ -155,63 +155,17 @@ class MyCallbacks: public BLECharacteristicCallbacks {
           return;
         }
 
+        // Teclado e mouse: so entram na fila (o callback do BLE volta na hora)
         if (msg.startsWith("T:")) {
           String text = msg.substring(2);
-          if (xSemaphoreTake(usbMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            if (msg == "T: ") {
-              Keyboard.print(" ");
-            } else if (text.length() > 0) {
-              Keyboard.print(text);
-            }
-            xSemaphoreGive(usbMutex); // Correção: Mantenha o liberação do mutex USB
-          }
+          if (text.length() > 0) queueText(text);
         } 
         else if (msg.startsWith("K:")) {
-          String key = msg.substring(2);
-          uint8_t code = getKeyCode(key);
-          if (code != 0) {
-            if (xSemaphoreTake(usbMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-              Keyboard.press(code);
-              delay(20); 
-              Keyboard.release(code);
-              xSemaphoreGive(usbMutex);
-            }
-          }
+          queueKey(msg.substring(2));
           return;
         }
         else if (msg.startsWith("H:")) {
-          String mouseCmd = msg.substring(2);
-          
-          if (xSemaphoreTake(usbMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            if (mouseCmd.startsWith("M:")) {
-              String coords = mouseCmd.substring(2);
-              int commaIdx = coords.indexOf(',');
-              if (commaIdx != -1) {
-                int dx = coords.substring(0, commaIdx).toInt();
-                int dy = coords.substring(commaIdx + 1).toInt();
-                Mouse.move(dx, dy, 0); 
-              }
-            }
-            else if (mouseCmd.startsWith("C:")) {
-              char button = mouseCmd.charAt(2);
-              if (button == 'L') { Mouse.click(MOUSE_LEFT); }
-              else if (button == 'R') { Mouse.click(MOUSE_RIGHT); }
-              else if (button == 'M') { Mouse.click(MOUSE_MIDDLE); }
-            }
-            else if (mouseCmd.startsWith("P:")) {
-              char button = mouseCmd.charAt(2);
-              char state = mouseCmd.charAt(4);
-              uint8_t mBtn = (button == 'R') ? MOUSE_RIGHT : MOUSE_LEFT;
-              
-              if (state == '1') { Mouse.press(mBtn); }
-              else { Mouse.release(mBtn); }
-            }
-            else if (mouseCmd.startsWith("S:")) {
-              int scroll = mouseCmd.substring(2).toInt();
-              Mouse.move(0, 0, scroll);
-            }
-            xSemaphoreGive(usbMutex);
-          }
+          queueMouse(msg.substring(2));
           return;
         }
         // renderDisplay(); 

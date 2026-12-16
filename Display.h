@@ -1092,45 +1092,36 @@ void executeLongClick() {
 
   // INSTALL PYTHON (WIN)
   if (targetItem.content == "SYSTEM_INSTALL_PYTHON") {
-    drawMessageScreen("Opening terminal...\nTyping installer.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
-    runInstallCommand(CMD_INSTALL_PYTHON_WIN);
-    showFeedbackAndReturn("Python cmd sent", ST77XX_GREEN, 1500);
+    drawMessageScreen("Opening terminal...\nTyping installer.\nPress to cancel.", ST77XX_CYAN, -1, 1);
+    queueInstallCommand(CMD_INSTALL_PYTHON_WIN, "Python cmd sent");
     return;
   }
   // INSTALL LIBS (WIN)
   if (targetItem.content == "SYSTEM_INSTALL_LIBS") {
-    drawMessageScreen("Opening terminal...\nInstalling libs.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
-    runInstallCommand(CMD_INSTALL_LIBS_WIN);
-    showFeedbackAndReturn("Libs cmd sent", ST77XX_GREEN, 1500);
+    drawMessageScreen("Opening terminal...\nInstalling libs.\nPress to cancel.", ST77XX_CYAN, -1, 1);
+    queueInstallCommand(CMD_INSTALL_LIBS_WIN, "Libs cmd sent");
     return;
   }
   // RUN AGENT (WIN)
   if (targetItem.content == "SYSTEM_RUN_AGENT") {
-    drawMessageScreen("Opening terminal...\nStarting agent.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
-    runInstallCommand(CMD_RUN_AGENT_WIN);
-    showFeedbackAndReturn("Agent started", ST77XX_GREEN, 1500);
+    drawMessageScreen("Opening terminal...\nStarting agent.\nPress to cancel.", ST77XX_CYAN, -1, 1);
+    queueInstallCommand(CMD_RUN_AGENT_WIN, "Agent started");
     return;
   }
   // CREATE AGENT - DOWNLOAD (o PC baixa da URL)
   if (targetItem.content == "SYSTEM_AGENT_DOWNLOAD") {
-    drawMessageScreen("Opening terminal...\nPC will download agent.\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
-    runInstallCommand(CMD_CREATE_AGENT_DOWNLOAD_WIN);
-    showFeedbackAndReturn("Download cmd sent", ST77XX_GREEN, 1500);
+    drawMessageScreen("Opening terminal...\nPC will download agent.\nPress to cancel.", ST77XX_CYAN, -1, 1);
+    queueInstallCommand(CMD_CREATE_AGENT_DOWNLOAD_WIN, "Download cmd sent");
     return;
   }
   // CREATE AGENT - OFFLINE (Base64 do SD)
   if (targetItem.content == "SYSTEM_AGENT_OFFLINE") {
-    createAgentDirect();
-    showFeedbackAndReturn("Done", ST77XX_GREEN, 1000);
+    queueAgentDirect();
     return;
   }
   if (targetItem.content == "SYSTEM_AGENT_OFFLINE64") {
-    drawMessageScreen("Opening PowerShell...\nTyping agent (~50s).\nKeep NumLock ON!", ST77XX_CYAN, -1, 1);
-    if (createAgentOffline()) {
-      showFeedbackAndReturn("Agent typed", ST77XX_GREEN, 1500);
-    } else {
-      showFeedbackAndReturn("agent.py missing!", ST77XX_RED, 2000);
-    }
+    drawMessageScreen("Opening PowerShell...\nTyping agent (~50s).\nPress to cancel.", ST77XX_CYAN, -1, 1);
+    queueAgentOffline();
     return;
   }
   // KEYBOARD LAYOUT (cicla US <-> BR, salva na NVS)
