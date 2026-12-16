@@ -130,8 +130,8 @@ Two ESPKeys (one per PC) keep both clipboards in sync, in both directions. Each 
 ## 11. Remote Link v2 (CONTROLLER -> RECEIVER)
 One ESPKey (CONTROLLER, in your hand) runs its menu macros on the PC where the other ESPKey (RECEIVER) is plugged in.
 
-*   **Choose the role**: `System Config > Link`, hold: the options cycle (OFF, CONTROLLER, RECEIVER); release on the one you want. The device restarts in that role (Wi-Fi and BLE turn off; the link uses the radio alone).
-*   **Pair once**: on the CONTROLLER, `System Config > Pair Link`; on the RECEIVER, hold the button and release on PAIR. Do both within 30 s. Both screens show the same 4-digit code. It is the same pairing engine (and the same stored pair) as the Clipboard Bridge, so pairing either one pairs the other.
+*   **Choose the role**: `System Config > Link`, hold: the options cycle (OFF, CONTROLLER, RECEIVER); release on the one you want. The device restarts in that role (Wi-Fi and BLE turn off; the link uses the radio alone). The CONTROLLER shows a "LINK: CONTROLLER" screen at boot saying whether it is paired.
+*   **Pair once**: on the CONTROLLER, hold the first menu item `LINK: PAIR NOW!` (after pairing it reads `LINK #code (re-pair)`); on the RECEIVER, hold the button and release on PAIR. Do both within 30 s. Both screens show the same 4-digit code. It is the same pairing engine (and the same stored pair) as the Clipboard Bridge, so pairing either one pairs the other.
 *   **Use**: on the CONTROLLER, hold a macro: the screen shows "Waiting receiver..." and then **DELIVERED** (the receiver confirmed and is running it) or **NO REPLY** (receiver off, locked by PIN, or not paired). The footer shows `LNK #code` when paired.
 *   **Security**: only the paired device is accepted, the traffic is encrypted with the pair key, and a RECEIVER locked by PIN ignores everything. Macros up to 16 KB.
 *   **RECEIVER screen**: pair status, macros run and the last step. Hold for options: BACK, PAIR, EXIT LINK.

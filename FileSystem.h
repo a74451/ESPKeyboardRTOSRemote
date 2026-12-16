@@ -35,7 +35,9 @@ void updateVisibleItems() {
   // Adiciona apenas itens que pertencem ao nível atual (parentId correspondente)
   for (const auto& item : menuDatabase) {
     if (item.parentId == currentFolderId) {
-      currentVisibleItems.push_back(item.id);
+      // Na raiz, o item do link (CONTROLLER) vai na frente de tudo
+      if (item.content == "SYSTEM_LINK_PAIR") currentVisibleItems.insert(currentVisibleItems.begin(), item.id);
+      else currentVisibleItems.push_back(item.id);
     }
   }
   
@@ -234,10 +236,11 @@ void appendSystemMenu(){
   else if (remoteLinkMode == LINK_MODE_RECEIVER) linkLabel += "[RECV]";
   menuDatabase.push_back({linkLabel, "SYSTEM_TOGGLE_LINK", false, configFolderId, linkSelectId});
 
-  // Pareamento do link (so com o link ligado). O mesmo par vale para a ponte de clipboard.
-  if (remoteLinkMode != LINK_MODE_OFF) {
+  // CONTROLLER: item de pareamento na RAIZ do menu (updateVisibleItems o coloca em primeiro).
+  // O texto mostra o estado ("LINK: PAIR NOW!" / "LINK #1234 (re-pair)"). O par vale tambem para o clipboard.
+  if (remoteLinkMode == LINK_MODE_CONTROLLER) {
     int linkPairId = menuDatabase.size();
-    menuDatabase.push_back({"Pair Link", "SYSTEM_LINK_PAIR", false, configFolderId, linkPairId});
+    menuDatabase.push_back({"LINK: PAIR NOW!", "SYSTEM_LINK_PAIR", false, -1, linkPairId});
   }
 
   // Layout do teclado do PC (vale para tudo que o ESP digita)

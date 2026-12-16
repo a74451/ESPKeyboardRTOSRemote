@@ -601,6 +601,7 @@ static void runLinkPairingScreen() {
   vTaskDelay(pdMS_TO_TICKS(100));
   xSemaphoreTake(buttonSemaphore, 0);
   isTuningSetting = false;
+  updateRadioMenuTexts(); // "LINK #codigo" no item do menu
   resetScroll();
   if (remoteLinkMode == LINK_MODE_RECEIVER) renderReceiverScreen();
   else renderDisplay();
@@ -608,6 +609,7 @@ static void runLinkPairingScreen() {
 
 // Retorna a cor com destaque especial para a pasta de configurações
 uint16_t getItemColor(const MenuItem& item) {
+  if (item.content == "SYSTEM_LINK_PAIR") return linkIsPaired() ? ST77XX_GREEN : ST77XX_YELLOW;
   if (item.isFolder) {
     if (item.name == "System Config") {
       return ST77XX_CYAN;
@@ -794,7 +796,7 @@ void renderDisplay() {
         } else if (item.content == "SYSTEM_WIFI_INFO") {
           tft.print("Hold: Show WiFi password");
         } else if (item.content == "SYSTEM_LINK_PAIR") {
-          tft.print("Hold: Pair with other ESP");
+          tft.print(linkIsPaired() ? "Hold: pair again" : "Hold: pair with receiver");
         } else if (remoteLinkMode == LINK_MODE_CONTROLLER) {
           tft.print("Hold: Send to receiver");
         } else {
@@ -1240,7 +1242,7 @@ void executeLongClick() {
   // --- MODO CONTROLLER: a macro vai para o RECEIVER pareado e espera a confirmacao ---
   if (remoteLinkMode == LINK_MODE_CONTROLLER && !targetItem.content.startsWith("SYSTEM_")) {
     int r = linkSend(targetItem.content);
-    if (r == 1) { showFeedbackAndReturn("NOT PAIRED!\nSystem Config >\nPair Link", ST77XX_RED, 2500); return; }
+    if (r == 1) { showFeedbackAndReturn("NOT PAIRED!\nHold the first item\nLINK: PAIR NOW!", ST77XX_RED, 2500); return; }
     if (r == 2) { showFeedbackAndReturn("LINK NOT READY\nRestart the ESP", ST77XX_RED, 2000); return; }
     if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
       drawBaseScreenLayout("LINK: SENDING", ST77XX_CYAN);
@@ -1457,7 +1459,7 @@ void executeLongClick() {
         preferences.putBool("ble_on", false);
         preferences.putInt("link_mode", state);
         preferences.end();
-        const char* msg = state == LINK_MODE_CONTROLLER ? "LINK: CONTROLLER\nRestarting...\nThen: Pair Link"
+        const char* msg = state == LINK_MODE_CONTROLLER ? "LINK: CONTROLLER\nRestarting...\nThen: LINK: PAIR NOW"
                         : state == LINK_MODE_RECEIVER   ? "LINK: RECEIVER\nRestarting...\nThen: Hold > PAIR"
                                                         : "LINK OFF\nRestarting with WiFi...";
         drawMessageScreen(msg, ST77XX_CYAN, -1, 1);

@@ -296,6 +296,28 @@ void setup() {
     renderLockScreen();
   } else if (remoteLinkMode == LINK_MODE_RECEIVER) {
     renderReceiverScreen(); // Abre a tela passiva se o dongle for o receptor plugado no PC
+  } else if (remoteLinkMode == LINK_MODE_CONTROLLER) {
+    // Aviso claro de que este aparelho e o CONTROLE, e se ja esta pareado
+    updateRadioMenuTexts();
+    currentFolderId = -1;   // comeca na raiz, com o item do link em primeiro
+    updateVisibleItems();
+    bool paired = linkIsPaired();
+    char code[24];
+    snprintf(code, sizeof(code), "Paired #%04u", linkPairCode());
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      drawBaseScreenLayout("LINK: CONTROLLER", ST77XX_CYAN);
+      tft.setCursor(5, 22);
+      tft.setTextColor(paired ? ST77XX_GREEN : ST77XX_RED);
+      tft.print(paired ? code : "NOT PAIRED");
+      tft.setTextColor(ST77XX_WHITE);
+      tft.setCursor(5, 34);
+      tft.print(paired ? "Hold a macro: it runs" : "Hold the first item");
+      tft.setCursor(5, 44);
+      tft.print(paired ? "on the receiver PC." : "'LINK: PAIR NOW!'");
+      xSemaphoreGive(spiMutex);
+    }
+    delay(3000);
+    renderDisplay();
   } else {
     renderDisplay();
   }

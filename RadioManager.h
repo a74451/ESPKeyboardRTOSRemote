@@ -64,6 +64,11 @@ void updateRadioMenuTexts() {
       else if (remoteLinkMode == LINK_MODE_CONTROLLER) linkLabel += "[CTRL]";
       else if (remoteLinkMode == LINK_MODE_RECEIVER) linkLabel += "[RECV]";
       menuDatabase[i].name = linkLabel;
+    } else if (menuDatabase[i].content == "SYSTEM_LINK_PAIR") {
+      char lk[28];
+      if (linkIsPaired()) snprintf(lk, sizeof(lk), "LINK #%04u (re-pair)", linkPairCode());
+      else snprintf(lk, sizeof(lk), "LINK: PAIR NOW!");
+      menuDatabase[i].name = lk;
     } else if (menuDatabase[i].content == "SYSTEM_KB_LAYOUT") {
       menuDatabase[i].name = String("Layout: ") + (activeLayout == LAYOUT_BR ? "[BR]" : "[US]");
     }
