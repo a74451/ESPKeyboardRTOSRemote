@@ -132,7 +132,7 @@ class Agente:
             log("[FALHOU] O outro ESP nao confirmou (desligado, longe ou sem parear?)")
         elif linha.startswith("PONG"):
             if "paired=0" in linha and not self.avisou_par:
-                log("[AVISO] ESP sem par. Segure o botao 1,5 s e solte, nos DOIS ESPs.")
+                log("[AVISO] ESP sem par. Nos DOIS ESPs: segure o botao ate aparecer [ PAIR ] e solte.")
                 self.avisou_par = True
             elif "paired=1" in linha and not self.avisou_ok:
                 code = linha.split("code=")[-1] if "code=" in linha else "?"

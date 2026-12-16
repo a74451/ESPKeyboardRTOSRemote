@@ -8,8 +8,8 @@
 //  sentidos. Em cada PC roda o agent.py, que conversa com o ESP pela
 //  serial USB.
 //
-//  PAREAMENTO (uma vez): segure o botao 1,5 s e solte, nos DOIS
-//  aparelhos, com ate 30 s de diferenca. Eles trocam chaves publicas
+//  PAREAMENTO (uma vez): segure o botao ate aparecer [ PAIR ] e solte,
+//  nos DOIS aparelhos, com ate 30 s de diferenca. Eles trocam chaves publicas
 //  (X25519) por broadcast e cada um calcula a mesma chave secreta, que
 //  nunca passa pelo ar. Os dois mostram o mesmo codigo de 4 digitos:
 //  confira que e igual. O par fica gravado na NVS ("clip").
@@ -295,7 +295,7 @@ static void cbStartTx(const uint8_t* data, size_t len) {
 // Pedido do agente: envia agora, ou guarda como proxima (a mais nova substitui a que esperava).
 static void cbQueueSend(const uint8_t* data, size_t len) {
   if (len == 0) return;
-  if (!cbPaired) { Serial.println("ERR not_paired"); cbSetStep("Not paired! Hold 1.5s", ST77XX_RED); return; }
+  if (!cbPaired) { Serial.println("ERR not_paired"); cbSetStep("Not paired! Hold > PAIR", ST77XX_RED); return; }
   if (!cbTxActive) { cbStartTx(data, len); return; }
   memcpy(cbPendBuf, data, len);
   cbPendLen = len;
@@ -429,7 +429,7 @@ static void cbHandleLine() {
     return;
   }
   if (strncmp(cbLine, "SEND ", 5) == 0) {
-    if (!cbPaired) { Serial.println("ERR not_paired"); cbSetStep("Not paired! Hold 1.5s", ST77XX_RED); return; }
+    if (!cbPaired) { Serial.println("ERR not_paired"); cbSetStep("Not paired! Hold > PAIR", ST77XX_RED); return; }
     // Decodifica direto no buffer da "proxima mensagem": se nada estiver sendo enviado, ela
     // sai agora; senao fica esperando (e uma mais nova a substitui: no clipboard vale a ultima).
     size_t olen = 0;
@@ -494,7 +494,7 @@ void renderClipboardScreen() {
     tft.drawFastHLine(0, tft.height() - 15, tft.width(), ST77XX_DARKGREY);
     tft.setCursor(5, tft.height() - 11);
     tft.setTextColor(ST77XX_ORANGE);
-    tft.println("1.5s:Pair  3s:Exit");
+    tft.println("Hold: options");
     xSemaphoreGive(spiMutex);
   }
 }
@@ -602,35 +602,16 @@ void setupClipboardMode() {
       drawClipboardStatus();
     }
 
-    // 5) botao: soltar entre 1,5 e 3 s = parear; segurar 3 s = sair
+    // 5) botao: segurando, as opcoes passam (BACK -> PAIR -> EXIT); soltando, vale a da tela.
+    //    Um toque rapido cai em BACK (nao faz nada); EXIT so depois de passar por PAIR.
     if (digitalRead(BUTTON_PIN) == LOW) {
-      unsigned long holdStart = millis();
-      bool doExit = false;
-      int label = -1;
-      while (digitalRead(BUTTON_PIN) == LOW) {
-        unsigned long elapsed = millis() - holdStart;
-        if (elapsed >= 3000) { doExit = true; break; }
-        int want = elapsed >= 1500 ? 1 : 0;
-        if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-          if (want != label) {
-            label = want;
-            tft.fillRect(0, 18, tft.width(), tft.height() - 34, ST77XX_BLACK);
-            tft.setCursor(5, 24);
-            tft.setTextColor(want ? ST77XX_YELLOW : ST77XX_WHITE);
-            tft.println(want ? "Release: PAIR" : "Hold...");
-            tft.setCursor(5, 36);
-            tft.setTextColor(ST77XX_RED);
-            tft.println("Keep holding: EXIT");
-          }
-          tft.fillRect(0, 50, (elapsed * tft.width()) / 3000, 6, want ? ST77XX_YELLOW : ST77XX_RED);
-          xSemaphoreGive(spiMutex);
-        }
-        // nao deixa a fila de pacotes encher enquanto o botao esta apertado
-        while (xQueueReceive(cbRxQueue, &f, 0) == pdTRUE) cbOnFrame(f);
-        vTaskDelay(pdMS_TO_TICKS(30));
-      }
-
-      if (doExit) {
+      static const String labels[3] = {"[ BACK ]", "[ PAIR ]", "[ EXIT ]"};
+      static const uint16_t colors[3] = {ST77XX_WHITE, ST77XX_YELLOW, ST77XX_RED};
+      int chosen = 0;
+      handleHoldCycle("RELEASE TO CHOOSE", -1, 3, labels, colors,
+        [](int) {},
+        [&chosen](int state) { chosen = state; });
+      if (chosen == 2) {
         preferences.begin("system", false);
         preferences.putBool("clip_mode", false);
         preferences.end();
@@ -638,9 +619,10 @@ void setupClipboardMode() {
         delay(1200);
         ESP.restart();
       }
-      if (millis() - holdStart >= 1500) cbStartPairing();
+      if (chosen == 1) cbStartPairing();
       renderClipboardScreen();
       lastDraw = 0;
+      cbRedraw = true;
     }
 
     vTaskDelay(pdMS_TO_TICKS(5));
