@@ -356,9 +356,17 @@ async function offerReconnect() {
   if (navigator.serial) {
     try {
       const ports = (await navigator.serial.getPorts()).filter((p) => !p.getInfo || p.getInfo().usbVendorId === ESPRESSIF_VID);
-      if (ports.length) {
+      // only one ESP allowed before: reconnect without the list. With two or more (e.g. both ESPs on this
+      // computer, one per tab), always show the list so each tab can pick its own port.
+      if (ports.length === 1) {
         $('btnUsb').textContent = 'Reconnect USB';
-        $('btnUsb').onclick = () => attachUsb(ports[0]).catch((e) => { setConn('off'); setStatus(usbError(e), 'bad'); log('USB: ' + e.message); });
+        $('btnUsb').onclick = () => attachUsb(ports[0]).catch((e) => {
+          setConn('off');
+          setStatus(usbError(e) + ' Choose the port in the list.', 'bad');
+          log('USB: ' + e.message);
+          $('btnUsb').textContent = 'Connect via USB';   // in use (other tab?): back to the list
+          $('btnUsb').onclick = connectUsb;
+        });
       }
     } catch (e) { /* not available */ }
   }
