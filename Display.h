@@ -10,6 +10,7 @@
 
 extern volatile bool linkScreenDirty; // LinkEngine.h: pede redesenho do status do RECEIVER
 volatile bool menuOnScreen = false;   // o menu esta na tela (o link pode usar o rodape)
+volatile bool menuGoBack = false;     // clique duplo: o clique curto volta um item em vez de avancar
 volatile uint32_t uiEpoch = 0;        // muda a cada clique e macro: quem desenhou "por fora" nao redesenha por cima
 volatile bool splashActive = false;   // tela "CONNECTED" na frente (nada desenha por cima)
 String footerStatusText(int screenW);
@@ -717,10 +718,18 @@ void renderDisplay() {
 
     if (counterStr.length() > 0) {
       tft.setCursor(counterX, headerY);
-      tft.setTextColor(ST77XX_CYAN); 
+      tft.setTextColor(ST77XX_CYAN);
       tft.print(counterStr);
     }
-    
+
+    // Legenda de navegação: clique curto avança; dois cliques voltam um (só cabe na tela deitada)
+    if (screenW >= 120) {
+      tft.setTextSize(1);
+      tft.setTextColor(ST77XX_DARKGREY);
+      tft.setCursor(5, hintY - 10);
+      tft.print(currentVisibleItems.size() > 1 ? "Click: next   2x: back" : "Click: next");
+    }
+
     tft.setCursor(10 - scrollOffset, itemY);
     tft.setTextSize(2);
     
@@ -1085,9 +1094,30 @@ void executeShortClick() {
   if (remoteLinkMode == LINK_MODE_RECEIVER) { linkScreenDirty = true; return; }
 
   if (currentVisibleItems.empty()) return;
-  selectedIndex = (selectedIndex + 1) % currentVisibleItems.size();
-  resetScroll(); 
+  int n = currentVisibleItems.size();
+  // clique duplo volta um: desfaz o +1 que o primeiro clique ja fez e recua mais um
+  selectedIndex = menuGoBack ? (selectedIndex + 2 * n - 2) % n : (selectedIndex + 1) % n;
+  resetScroll();
   renderDisplay();
+}
+
+// Barra fina crescendo no rodape enquanto segura o botao no menu: avisa "continue segurando"
+// e separa um toque de um segurar. So no menu (nao em PIN, receiver, ciclos ou telas cheias).
+void drawHoldProgress(int elapsedMs) {
+  if (!menuOnScreen || splashActive || isTuningSetting || isDeviceLocked || isSelectingProfile) return;
+  if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(5)) != pdTRUE) return;
+  int w = tft.width(), y = tft.height() - 2;
+  int fill = (int)((long)elapsedMs * w / (long)LONG_CLICK_TIME);
+  if (fill > w) fill = w;
+  tft.fillRect(0, y, fill, 2, ST77XX_CYAN);
+  tft.fillRect(fill, y, w - fill, 2, ST77XX_BLACK);
+  xSemaphoreGive(spiMutex);
+}
+void clearHoldProgress() {
+  if (!menuOnScreen) return;
+  if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(5)) != pdTRUE) return;
+  tft.fillRect(0, tft.height() - 2, tft.width(), 2, ST77XX_BLACK);
+  xSemaphoreGive(spiMutex);
 }
 
 // Grava o modo do link e reinicia nele. O link usa o radio sozinho: WiFi e BLE desligam.
@@ -1124,36 +1154,15 @@ void executeLongClick() {
 
     String chosen = availableProfiles[selectedProfileIndex];
 
-    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-      tft.fillScreen(ST77XX_BLACK);
-      tft.setCursor(5, 8);
-      tft.setTextColor(ST77XX_CYAN);
-      tft.setTextSize(1);
-      tft.print("Load '");
-      tft.print(chosen);
-      tft.println("'?");
-      tft.setTextColor(ST77XX_WHITE);
-      tft.setCursor(5, 28);
-      tft.println("Replaces current macros.");
-      tft.setCursor(5, 40);
-      tft.println("Hold 3s to confirm.");
-      xSemaphoreGive(spiMutex);
-    }
-
-    unsigned long startHold = millis();
-    bool confirmed = false;
-
-    while (digitalRead(BUTTON_PIN) == LOW) {
-      unsigned long elapsed = millis() - startHold;
-      if (elapsed >= 3000) { confirmed = true; break; }
-      if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-        tft.fillRect(5, 60, (elapsed * 150) / 3000, 8, ST77XX_CYAN);
-        xSemaphoreGive(spiMutex);
-      }
-      delay(50);
-    }
-
-    if (confirmed) {
+    // Mesmo padrão das outras confirmações: segurando passa [BACK] -> [LOAD], soltando escolhe.
+    // Um toque rápido cai em BACK (não carrega nada por engano).
+    static const String labels[2] = {"[ BACK ]", "[ LOAD ]"};
+    static const uint16_t colors[2] = {ST77XX_WHITE, ST77XX_GREEN};
+    int pick = -1;
+    handleHoldCycle("Load? Replaces macros", -1, 2, labels, colors,
+      [](int) {},
+      [&pick](int state) { pick = state; });
+    if (pick == 1) {
       if (loadProfile(chosen)) {
         drawMessageScreen("PROFILE LOADED!\nRebooting device...", ST77XX_GREEN, -1, 1);
         delay(1200);

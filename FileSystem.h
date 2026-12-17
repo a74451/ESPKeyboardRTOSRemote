@@ -207,28 +207,20 @@ void appendSystemMenu(){
   int configFolderId = menuDatabase.size();
   menuDatabase.push_back({"System Config", "", true, -1, configFolderId});
 
-  int helpId = menuDatabase.size();
-  menuDatabase.push_back({"Help", "SYSTEM_HELP", false, configFolderId, helpId});
-    
-  // Load Profile: so aparece com cartao SD montado (perfis vivem no SD)
-  if (sdCardMounted) {
-    int loadProfileId = menuDatabase.size();
-    menuDatabase.push_back({"Load Profile", "SYSTEM_LOAD_PROFILE", false, configFolderId, loadProfileId});
-  }
-  
-  // Chave WiFi (parentId = configFolderId)
+  // --- Ordenado pelo mais usado: conexões e layout primeiro; ajustes raros e Help mais abaixo ---
+
+  // Rede WiFi (liga/desliga) e, logo abaixo, nome/senha/QR para o celular entrar
   int wifiToggleId = menuDatabase.size();
   menuDatabase.push_back({wifiEnabled ? "WiFi: [ON]" : "WiFi: [OFF]", "SYSTEM_TOGGLE_WIFI", false, configFolderId, wifiToggleId});
 
-  // Nome da rede, senha e QR code para entrar pelo celular
   int wifiInfoId = menuDatabase.size();
   menuDatabase.push_back({"WiFi Info", "SYSTEM_WIFI_INFO", false, configFolderId, wifiInfoId});
 
-  // Chave BLE (parentId = configFolderId)
+  // Bluetooth (liga/desliga)
   int bleToggleId = menuDatabase.size();
   menuDatabase.push_back({bleEnabled ? "BLE: [ON]" : "BLE: [OFF]", "SYSTEM_TOGGLE_BLE", false, configFolderId, bleToggleId});
 
-  // REMOTE LINK (Inserido exatamente após o Bluetooth no mesmo nível raiz!) ---
+  // Link entre dois ESPs (OFF / CONTROLLER / RECEIVER / DUPLEX)
   int linkSelectId = menuDatabase.size();
   String linkLabel = "Link: ";
   if (remoteLinkMode == LINK_MODE_OFF) linkLabel += "[OFF]";
@@ -249,56 +241,55 @@ void appendSystemMenu(){
   String layoutLabel = "Layout: " + String(activeLayout == LAYOUT_BR ? "[BR]" : "[US]");
   menuDatabase.push_back({layoutLabel, "SYSTEM_KB_LAYOUT", false, configFolderId, layoutId});
 
-  // 8. Sub-pasta CLIPBOARD (dentro do System Config) - so com SD
+  // Carregar perfil (conjunto de macros do SD)
+  if (sdCardMounted) {
+    int loadProfileId = menuDatabase.size();
+    menuDatabase.push_back({"Load Profile", "SYSTEM_LOAD_PROFILE", false, configFolderId, loadProfileId});
+  }
+
+  // Sub-pasta CLIPBOARD (ponte + agente) - so com SD
   if (sdCardMounted) {
     int clipFolderId = menuDatabase.size();
     menuDatabase.push_back({"Clipboard", "FOLDER", true, configFolderId, clipFolderId});
 
-    // 8.1 Activate Bridge (o mais usado -> primeiro)
     int actBridgeId = menuDatabase.size();
     menuDatabase.push_back({"Bridge: Link DUPLEX", "SYSTEM_CLIPBOARD", false, clipFolderId, actBridgeId});
 
-    // 8.2 Install Python (Win)
     int instPyId = menuDatabase.size();
     menuDatabase.push_back({"Install Python", "SYSTEM_INSTALL_PYTHON", false, clipFolderId, instPyId});
 
-    // 8.3 Install Libs
     int instLibId = menuDatabase.size();
     menuDatabase.push_back({"Install Libs", "SYSTEM_INSTALL_LIBS", false, clipFolderId, instLibId});
 
-    // 8.4 Run Agent
     int runAgentId = menuDatabase.size();
     menuDatabase.push_back({"Run Agent", "SYSTEM_RUN_AGENT", false, clipFolderId, runAgentId});
-    // Create Agent - Download (PC baixa)
+
     int agentDlId = menuDatabase.size();
     menuDatabase.push_back({"Agent: Download", "SYSTEM_AGENT_DOWNLOAD", false, clipFolderId, agentDlId});
- 
-    // Create Agent - Offline (Base64 do SD)
+
     int agentOffId = menuDatabase.size();
     menuDatabase.push_back({"Agent: Offline txt", "SYSTEM_AGENT_OFFLINE", false, clipFolderId, agentOffId});
-    
+
     int agentOffId64 = menuDatabase.size();
     menuDatabase.push_back({"Agent: Offline b64", "SYSTEM_AGENT_OFFLINE64", false, clipFolderId, agentOffId64});
-    
   }
 
-  // Rotação do Visor (parentId = configFolderId)
+  // --- Ajustes menos usados ---
   int systemRotateId = menuDatabase.size();
   menuDatabase.push_back({"Rotate Display", "SYSTEM_ROTATE", false, configFolderId, systemRotateId});
-  
 
-  // Salvar Pasta de Memória (parentId = configFolderId)
-  int saveFolderToggleId = menuDatabase.size();
-  menuDatabase.push_back({saveFolderEnabled ? "Save Menu: [ON]" : "Save Menu: [OFF]", "SYSTEM_TOGGLE_SAVE_FOLDER", false, configFolderId, saveFolderToggleId});
-
-  // Diagnósticos de Boot (parentId = configFolderId)
-  int bootDiagId = menuDatabase.size();
-  menuDatabase.push_back({bootDiagEnabled ? "Diagnostics: [ON]" : "Diagnostics: [OFF]", "SYSTEM_TOGGLE_BOOT_DIAG", false, configFolderId, bootDiagId});
-  
-  // Velocidade Global de Digitação (parentId = configFolderId)
   int typingDelayId = menuDatabase.size();
   menuDatabase.push_back({"Type Speed: [" + String(globalTypingDelay) + "ms]", "SYSTEM_TOGGLE_TYPING_DELAY", false, configFolderId, typingDelayId});
 
+  int saveFolderToggleId = menuDatabase.size();
+  menuDatabase.push_back({saveFolderEnabled ? "Save Menu: [ON]" : "Save Menu: [OFF]", "SYSTEM_TOGGLE_SAVE_FOLDER", false, configFolderId, saveFolderToggleId});
+
+  int bootDiagId = menuDatabase.size();
+  menuDatabase.push_back({bootDiagEnabled ? "Diagnostics: [ON]" : "Diagnostics: [OFF]", "SYSTEM_TOGGLE_BOOT_DIAG", false, configFolderId, bootDiagId});
+
+  // Ajuda (QR code com o link do manual)
+  int helpId = menuDatabase.size();
+  menuDatabase.push_back({"Help", "SYSTEM_HELP", false, configFolderId, helpId});
 
   // SUB-PASTA: SECURITY (Criada dentro do System Config) ---
   int securityFolderId = menuDatabase.size();

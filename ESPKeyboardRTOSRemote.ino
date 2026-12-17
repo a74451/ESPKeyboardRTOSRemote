@@ -66,6 +66,7 @@ void IRAM_ATTR buttonISR() {
 // TAREFA ASSÍNCRONA 1: Gerenciador de cliques com debounce e pânico (Consumo de CPU: 0% em espera)
 void buttonTask(void *pvParameters) {
   unsigned long lastPressTime = 0;
+  unsigned long lastShortRelease = 0;  // para detectar o clique duplo (voltar um item)
   bool longClickExecuted = false;
 
   while (true) {
@@ -100,15 +101,20 @@ void buttonTask(void *pvParameters) {
       }
 
       longClickExecuted = false;
-      // Monitora se o botão continua pressionado para detectar clique longo
+      // Monitora se o botão continua pressionado para detectar clique longo.
+      // Enquanto segura, uma barra cresce no rodapé do menu (avisa que vai confirmar).
       while (digitalRead(BUTTON_PIN) == LOW) {
-        if (millis() - lastPressTime >= LONG_CLICK_TIME) {
+        unsigned long held = millis() - lastPressTime;
+        if (held >= LONG_CLICK_TIME) {
+          lastShortRelease = 0;      // segurou: não conta como parte de um clique duplo
           executeLongClick();
           longClickExecuted = true;
           break;
         }
-        vTaskDelay(pdMS_TO_TICKS(10));
+        drawHoldProgress((int)held);
+        vTaskDelay(pdMS_TO_TICKS(20));
       }
+      if (!longClickExecuted) clearHoldProgress();
 
       // --- FILTRO DE ESTABILIZAÇÃO DE SUBIDA ---
       // O botão foi solto! Aguarda 100ms para os contatos elétricos estabilizarem
@@ -117,9 +123,14 @@ void buttonTask(void *pvParameters) {
       // Limpa do semáforo qualquer sinal espúrio de ruído gerado ao soltar o botão
       xSemaphoreTake(buttonSemaphore, 0);
 
-      // Se o botão foi solto antes do tempo limite, executa clique curto
+      // Se o botão foi solto antes do tempo limite, executa clique curto.
+      // Dois cliques curtos seguidos (dentro de DOUBLE_CLICK_TIME) = voltar um item no menu.
       if (!longClickExecuted) {
+        menuGoBack = lastShortRelease && (millis() - lastShortRelease < DOUBLE_CLICK_TIME);
         executeShortClick();
+        // depois de voltar, zera: o próximo clique avança de novo (não encadeia vários "voltar")
+        lastShortRelease = menuGoBack ? 0 : millis();
+        menuGoBack = false;
       }
     }
   }

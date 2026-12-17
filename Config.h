@@ -123,6 +123,7 @@ extern int selectedIndex;                      // Índice do cursor focado na li
 extern bool longClickExecuted;
 const unsigned long DEBOUNCE_TIME = 50;
 const unsigned long LONG_CLICK_TIME = 800; 
+const unsigned long DOUBLE_CLICK_TIME = 320; // dois cliques dentro deste tempo = voltar um item
 
 extern Preferences preferences;
 extern int rotationSetting;
@@ -227,6 +228,9 @@ void showWifiInfoScreen();
 void serialProtoLine(const String& s);  // linha de protocolo na COM (nao trava sem ninguem lendo)
 void deviceProtoLine(const String& s);  // COM + BLE
 bool drawFooterMessage(const String& s, uint16_t color); // rodape do menu ("" = normal)
+void drawHoldProgress(int elapsedMs);  // barra crescendo enquanto segura (menu)
+void clearHoldProgress();
+extern volatile bool menuGoBack;       // o proximo clique curto no menu volta um item
 void handleCommand(String msg, uint8_t src);
 void startSerialCommands();
 void transmitConfig(uint8_t src);

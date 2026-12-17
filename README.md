@@ -56,7 +56,7 @@ The ESP32-S3 contains a single physical RF path (shared antenna). To prevent tra
 To streamline navigation with a single physical button, the system implements a **Hold-to-Cycle / Hold-to-Increment** pattern via three custom helpers declared in `Display.h`:
 
 *   `handleHoldToggle()`: Manages binary states (ON/OFF) with immediate color-coded visual feedback (Green for Active, Red for Disabled).
-*   `handleHoldCycle()`: Cycles through closed lists of options (such as Screen Rotation or Remote Link Modes) every 700ms during button retention.
+*   `handleHoldCycle()`: Cycles through closed lists of options (such as Screen Rotation or Remote Link Modes) every 800ms during button retention. Confirmations (Clipboard mode, Load Profile) use the same BACK-first cycle.
 *   `handleHoldTuner()`: Increments numerical variables (such as typing delay, from 1ms to 50ms) every 150ms during button retention, rendering a proportional load bar.
 *   *Interaction Isolation*: Setting the state `isTuningSetting = true` suspends the background text scrolling task (`handleScrollText`), preventing visual artifacts on the screen during parameter calibration.
 
@@ -142,6 +142,8 @@ The same commands work on the USB serial port (web app over USB, agent, Arduino 
 *   **Answers**: `QUEUED <id> <bytes>`, `SENT <id> OK|FAIL|REFUSED <locked|mode>`, `ERR <reason>`, `RECV <id> <base64>`, `INFO ..`, macro progress `STEP i/n` and `DONE ok|aborted`, other ESP state `PEER online=0|1 rssi=<dBm> com=0|1 mode=.. locked=0|1` (after `PONG` and on every change). Other lines are firmware logs: readers ignore what they do not know.
 *   While locked by PIN only `PING`, `REQ_HASH`, `REQ_CONFIG` and `STOP` work.
 *   PowerShell example (no install): `$p = New-Object System.IO.Ports.SerialPort COM5,115200; $p.DtrEnable = $true; $p.Open(); $p.WriteLine("SENDTXT hello"); Start-Sleep 1; $p.ReadExisting(); $p.Close()` (`DtrEnable` is required: without it the ESP thinks nobody is listening).
+
+**One-button navigation**: single click = next item; **double click = previous item** (within 320 ms); hold = open/confirm. While holding, a thin bar grows along the bottom edge until it confirms at 800 ms. In landscape the menu shows a `Click: next   2x: back` legend. System Config is ordered by how often items are used (connections and Layout first; Diagnostics, Save Menu and Help lower).
 
 **Build settings (Arduino IDE > Tools)**: `USB Mode: USB-OTG (TinyUSB)` and `USB CDC On Boot: Enabled` (keyboard/mouse and the COM port at the same time; the sketch stops with a clear error otherwise), `Flash Size: 16MB`, `Partition Scheme: 16M Flash (2MB APP/12.5MB FATFS)` or similar with no OTA. FQBN: `esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=no_ota`. With USB-OTG the upload port is the app's COM port; if the upload does not start, hold the button (GPIO0) while plugging in.
 
