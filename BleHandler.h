@@ -15,6 +15,37 @@
 BLEServer *pServer = NULL;
 BLECharacteristic *pTxCharacteristic = NULL;
 bool deviceConnected = false;
+bool bleRadioOk = false;      // o anuncio BLE ficou no ar de verdade (o celular consegue achar)
+String bleDeviceName = "";
+
+// O anuncio esta no ar agora? (com um celular conectado ele para, e volta ao desconectar)
+bool bleAdvertisingActive() {
+  if (!BLEDevice::getInitialized()) return false;
+#if defined(CONFIG_NIMBLE_ENABLED)
+  return BLEDevice::getAdvertising()->isAdvertising();
+#else
+  return bleRadioOk;  // a pilha Bluedroid nao informa: vale o resultado do inicio
+#endif
+}
+
+// Liga o anuncio e confere se ficou no ar; tenta de novo algumas vezes antes de desistir.
+bool bleStartAdvertisingChecked() {
+  if (!BLEDevice::getInitialized()) { bleRadioOk = false; return false; }
+  for (int i = 0; i < 4; i++) {
+    BLEDevice::startAdvertising();
+    delay(150);
+#if defined(CONFIG_NIMBLE_ENABLED)
+    if (BLEDevice::getAdvertising()->isAdvertising() || deviceConnected) { bleRadioOk = true; return true; }
+    Serial.printf("[BLE] Advertising is not on the air (try %d of 4)\n", i + 1);
+    delay(350);
+#else
+    bleRadioOk = true;
+    return true;
+#endif
+  }
+  bleRadioOk = false;
+  return false;
+}
 
 class MyServerCallbacks: public BLEServerCallbacks {
     void onConnect(BLEServer* pServer) override {
@@ -34,16 +65,23 @@ class MyCallbacks: public BLECharacteristicCallbacks {
     }
 };
 
-void setupBLE() {
+// Liga a pilha BLE e o anuncio. Retorna true so se o aparelho ficou visivel para o celular.
+bool setupBLE() {
   Serial.println("[BLE] Starting Native BLE setup...");
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char bleName[20];
   sprintf(bleName, "ESPKey_BLE_%02X%02X", mac[4], mac[5]);
+  bleDeviceName = bleName;
   Serial.print("[BLE] Device Name configured as: ");
   Serial.println(bleName);
 
   BLEDevice::init(bleName);
+  if (!BLEDevice::getInitialized()) {
+    Serial.println("[BLE] ERROR: the Bluetooth stack did not start");
+    bleRadioOk = false;
+    return false;
+  }
   
   pServer = BLEDevice::createServer();
   pServer->setCallbacks(new MyServerCallbacks());
@@ -71,8 +109,12 @@ void setupBLE() {
   pAdvertising->setMinPreferred(0x06);  
   pAdvertising->setMaxPreferred(0x12);
   
-  BLEDevice::startAdvertising();
-  Serial.println("[BLE] Advertising started successfully!");
+  if (bleStartAdvertisingChecked()) {
+    Serial.printf("[BLE] Advertising on the air as %s\n", bleName);
+    return true;
+  }
+  Serial.println("[BLE] ERROR: advertising did not start (phones will not find the device)");
+  return false;
 }
 
 #endif

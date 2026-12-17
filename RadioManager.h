@@ -19,7 +19,7 @@ int remoteLinkMode = LINK_MODE_OFF;
 uint8_t broadcastAddress[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}; // Endereço de transmissão geral
 unsigned long pendingRebootTime = 0; 
 
-extern void setupBLE();
+extern bool setupBLE();
 extern void setupWiFiAndServer();
 extern BLEServer *pServer;
 extern bool deviceConnected;
@@ -39,9 +39,12 @@ void setBLEState(bool enable);
 void updateRadioMenuTexts() {
   for (size_t i = 0; i < menuDatabase.size(); i++) {
     if (menuDatabase[i].content == "SYSTEM_TOGGLE_WIFI") {
-      menuDatabase[i].name = wifiEnabled ? "WiFi: [ON]" : "WiFi: [OFF]";
+      // [FAIL] = ligado mas a rede nao subiu (no modo Link o WiFi fica desligado de qualquer jeito)
+      bool on = wifiEnabled && remoteLinkMode == LINK_MODE_OFF;
+      menuDatabase[i].name = !on ? "WiFi: [OFF]" : (wifiApOk ? "WiFi: [ON]" : "WiFi: [FAIL]");
     } else if (menuDatabase[i].content == "SYSTEM_TOGGLE_BLE") {
-      menuDatabase[i].name = bleEnabled ? "BLE: [ON]" : "BLE: [OFF]";
+      bool on = bleEnabled && remoteLinkMode == LINK_MODE_OFF;
+      menuDatabase[i].name = !on ? "BLE: [OFF]" : (bleRadioOk ? "BLE: [ON]" : "BLE: [FAIL]");
     } else if (menuDatabase[i].content == "SYSTEM_TOGGLE_SAVE_FOLDER") {
       menuDatabase[i].name = saveFolderEnabled ? "Save Menu: [ON]" : "Save Menu: [OFF]";
     } else if (menuDatabase[i].content == "SYSTEM_TOGGLE_BOOT_DIAG") {
@@ -87,6 +90,7 @@ void setWiFiState(bool enable) {
         BLEDevice::getAdvertising()->stop();
       }
       bleEnabled = false;
+      bleRadioOk = false;
       preferences.begin("system", false);
       preferences.putBool("ble_on", false);
       preferences.end();
@@ -120,6 +124,7 @@ void setWiFiState(bool enable) {
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_OFF);
     wifiEnabled = false;
+    wifiApOk = false;
   }
 
   preferences.begin("system", false);
@@ -140,6 +145,7 @@ void setBLEState(bool enable) {
       WiFi.softAPdisconnect(true);
       WiFi.mode(WIFI_OFF);
       wifiEnabled = false;
+      wifiApOk = false;
       preferences.begin("system", false);
       preferences.putBool("wifi_on", false);
       preferences.end();
@@ -168,10 +174,11 @@ void setBLEState(bool enable) {
 
     if (!bleInitialized) {
       setupBLE();
-      bleInitialized = true; 
-    } else {
-      BLEDevice::startAdvertising();
+      bleInitialized = BLEDevice::getInitialized();
+    } else if (bleStartAdvertisingChecked()) {
       Serial.println("[BLE] Advertising reativado.");
+    } else {
+      Serial.println("[BLE] ERROR: advertising did not come back");
     }
     bleEnabled = true;
   } else {
@@ -180,6 +187,7 @@ void setBLEState(bool enable) {
       BLEDevice::getAdvertising()->stop();
     }
     bleEnabled = false;
+    bleRadioOk = false;
   }
 
   preferences.begin("system", false);

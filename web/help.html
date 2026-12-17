@@ -571,6 +571,18 @@
           </details>
           <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
             <summary class="font-bold text-sm text-white cursor-pointer select-none outline-none flex items-center justify-between">
+              <span>My phone can't find the ESPKey (Wi-Fi or Bluetooth)</span>
+              <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
+            </summary>
+            <div class="text-xs text-slate-400 mt-2 leading-relaxed space-y-2">
+              <p><b>Only one radio at a time.</b> Wi-Fi, Bluetooth and the wireless Link take turns: turning one on turns the others off. If the menu shows <span class="font-mono">Link: [CTRL]</span>, <span class="font-mono">[RECV]</span> or <span class="font-mono">[DUPLEX]</span>, Wi-Fi and Bluetooth are off. Turning one of them on sets the Link to OFF and restarts the device.</p>
+              <p><b>Read the screen.</b> After it turns on, the device shows the exact name to look for: <span class="font-mono">ESPKey_XXXX</span> for Wi-Fi, <span class="font-mono">ESPKey_BLE_XXXX</span> for Bluetooth. If it says <span class="font-mono text-red-400">FAILED</span>, or the menu shows <span class="font-mono">WiFi: [FAIL]</span> / <span class="font-mono">BLE: [FAIL]</span>, the radio didn't start: unplug the device and plug it back in.</p>
+              <p><b>Bluetooth is found by the app, not by the phone's settings.</b> Open the ESPKey Remote page and tap <b>Connect via Bluetooth</b>. Phones often don't list this kind of device in their Bluetooth settings. Use Chrome on Android; iPhone browsers don't support Web Bluetooth.</p>
+              <p><b>Ask the device.</b> Connected over USB, the app's activity log shows what is on the air, for example <span class="font-mono">Radios: Bluetooth visible as "ESPKey_BLE_A1B2"</span>. From any serial terminal, send <span class="font-mono">RADIO</span>.</p>
+            </div>
+          </details>
+          <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
+            <summary class="font-bold text-sm text-white cursor-pointer select-none outline-none flex items-center justify-between">
               <span>How do I enable the ultra-fast boot?</span>
               <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
             </summary>

@@ -281,12 +281,30 @@ void setup() {
   }
   else if (bleEnabled) {
     printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Bluetooth (BLE)\nInitializing stack...", ST77XX_BLUE, 1500);
-    setupBLE();
-    bleInitialized = true;
+    bool ok = setupBLE();
+    bleInitialized = BLEDevice::getInitialized();
+    if (ok) printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nPhone list shows:\n" + bleDeviceName, ST77XX_GREEN, 3000);
+    else    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "FAILED:\nBLE is not visible", ST77XX_RED, 3000);
   } else {
     printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "Mode: Wi-Fi AP\nInitializing Access Point...", ST77XX_CYAN, 1500);
     setupWiFiAndServer();
-    printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nSSID: " + activeSSID + "\nPass: " + wifiPassword, ST77XX_GREEN, 3000);
+    if (wifiApOk) printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "SUCCESS:\nSSID: " + activeSSID + "\nPass: " + wifiPassword, ST77XX_GREEN, 3000);
+    else          printDiagnosticStep("ETAPA 3/4: RF PROTOCOL", "FAILED:\nWiFi network is not up", ST77XX_RED, 3000);
+  }
+  updateRadioMenuTexts();  // menu mostra [FAIL] se o radio nao subiu
+
+  // Retorno no rodape: o nome que o celular vai mostrar, ou a falha
+  if (remoteLinkMode == LINK_MODE_OFF) {
+    char aviso[40];
+    if (bleEnabled) {
+      if (bleRadioOk) snprintf(aviso, sizeof(aviso), "BLE: %s", bleDeviceName.c_str());
+      else snprintf(aviso, sizeof(aviso), "BLE failed to start");
+      postNotice(aviso, bleRadioOk ? ST77XX_CYAN : ST77XX_RED);
+    } else if (wifiEnabled) {
+      if (wifiApOk) snprintf(aviso, sizeof(aviso), "WiFi: %s", activeSSID.c_str());
+      else snprintf(aviso, sizeof(aviso), "WiFi failed to start");
+      postNotice(aviso, wifiApOk ? ST77XX_CYAN : ST77XX_RED);
+    }
   }
   
   // --- ETAPA 4: PILHA USB ---

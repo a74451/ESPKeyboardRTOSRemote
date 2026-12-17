@@ -12,6 +12,8 @@
 //    H:<mouse>   M:dx,dy | C:L | P:L:1 | S:n             M:<id>  roda o atalho <id>
 //    STOP        para a macro      PING -> PONG v2 mode=<..> paired=<0|1> code=<nnnn>
 //    REQ_HASH -> HASH:<n>          REQ_CONFIG -> CFG_START, CFG_PART:<..>, CFG_END | CFG_ERROR
+//    RADIO -> RADIO wifi=<0|1> ap=<0|1> ssid=<..> ch=<n> clients=<n> ble=<0|1> init=<0|1> adv=<0|1>
+//             phone=<0|1> name=<..> link=<..> heap=<bytes>   (o que esta no ar de verdade)
 //
 //  No OUTRO PC, pelo link (CONTROLLER/DUPLEX; pareado):
 //    SEND <base64> | SENDTXT <texto>   dados para a COM de la (pagina/agente de la)
@@ -180,6 +182,18 @@ static bool menuContent(int id, String& out) {
   return found;
 }
 
+// Estado real dos radios: ligado na configuracao (wifi/ble) e no ar de verdade (ap/adv)
+static String radioStatusLine() {
+  char b[220];
+  bool wOn = wifiEnabled && remoteLinkMode == LINK_MODE_OFF;
+  snprintf(b, sizeof(b), "RADIO wifi=%d ap=%d ssid=%s ch=%d clients=%d ble=%d init=%d adv=%d phone=%d name=%s link=%s heap=%u",
+           wOn ? 1 : 0, wifiApOk ? 1 : 0, activeSSID.length() ? activeSSID.c_str() : "-",
+           wOn ? (int)WiFi.channel() : 0, wOn ? (int)WiFi.softAPgetStationNum() : 0,
+           bleEnabled ? 1 : 0, bleInitialized ? 1 : 0, bleAdvertisingActive() ? 1 : 0, deviceConnected ? 1 : 0,
+           bleDeviceName.length() ? bleDeviceName.c_str() : "-", linkModeName(), (unsigned)ESP.getFreeHeap());
+  return String(b);
+}
+
 // ---------------- Interpretador ----------------
 void handleCommand(String msg, uint8_t src) {
   while (msg.length() > 0 && (msg[msg.length() - 1] == '\r' || msg[msg.length() - 1] == '\n')) msg.remove(msg.length() - 1);
@@ -194,6 +208,7 @@ void handleCommand(String msg, uint8_t src) {
     if (src == SRC_SERIAL) serialPeerLine();
     return;
   }
+  if (msg == "RADIO") { cmdReply(src, radioStatusLine()); return; }
   if (msg == "REQ_HASH") { cmdReply(src, "HASH:" + String(calculateConfigHash())); return; }
   if (msg.indexOf("REQ_CONFIG") != -1) {
     if (src == SRC_BLE) {  // o callback do BLE nao pode demorar: o loop() envia

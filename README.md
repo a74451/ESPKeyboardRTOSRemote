@@ -45,6 +45,7 @@ The ESP32-S3 contains a single physical RF path (shared antenna). To prevent tra
     *   `WiFi SoftAP`: Activates the Web Server; disables BLE and ESP-NOW.
     *   `BLE`: Activates Bluetooth; disables Wi-Fi and ESP-NOW.
     *   `Remote Link`: Activates ESP-NOW; disables Wi-Fi and BLE.
+    *   **Checked, not assumed**: after starting, the firmware checks that the Wi-Fi network (`WiFi.softAP` result, one retry) and the BLE advertising (`isAdvertising`, up to 4 tries) are really on the air. The footer shows the name phones will list (`WiFi: ESPKey_XXXX` / `BLE: ESPKey_BLE_XXXX`) or the failure; the menu shows `[FAIL]` instead of `[ON]`; turning it on from the menu shows the name or `FAILED to start`. The `RADIO` command reports it over USB/BLE.
 2.  **Delayed Inactivity Reboot (`pendingRebootTime`)**:
     Switching RF stacks dynamically can lead to memory allocation issues. The system mitigates this by scheduling a physical reboot after **4 seconds of user inactivity**. Actively navigating the menu resets this timer by 4 seconds, allowing users to adjust multiple parameters before the reboot executes.
 3.  **GPIO 0 Boot Bypass**:
@@ -137,10 +138,10 @@ Two ESPKeys, one on each PC. `System Config > Link`, hold: the options cycle (OF
 ## 11. Text commands over USB serial and BLE (`Commands.h`)
 The same commands work on the USB serial port (web app over USB, agent, Arduino Serial Monitor, PowerShell) and over BLE. One command per line; answers come back on the same channel.
 
-*   **This PC**: `T:<text>`, `K:<key or combo>`, `H:<mouse>`, `M:<id>` (menu shortcut), `STOP`, `PING` -> `PONG v2 mode=.. paired=.. code=.. layout=.. locked=..`, `REQ_HASH` -> `HASH:n`, `REQ_CONFIG` -> `CFG_START` / `CFG_PART:..` / `CFG_END`.
+*   **This PC**: `T:<text>`, `K:<key or combo>`, `H:<mouse>`, `M:<id>` (menu shortcut), `STOP`, `PING` -> `PONG v2 mode=.. paired=.. code=.. layout=.. locked=..`, `REQ_HASH` -> `HASH:n`, `REQ_CONFIG` -> `CFG_START` / `CFG_PART:..` / `CFG_END`, `RADIO` -> `RADIO wifi=0|1 ap=0|1 ssid=.. ch=n clients=n ble=0|1 init=0|1 adv=0|1 phone=0|1 name=.. link=.. heap=n` (what is really on the air: `wifi`/`ble` = turned on, `ap`/`adv` = phones can see it).
 *   **Other PC (link)**: `SEND <base64>` or `SENDTXT <text>` (data for its USB port), `TYPE <text>` or `TYPE64 <base64>` (it types), `RKEY <combo>`, `RMACRO <id>` (runs this menu's shortcut there), `PAIR`.
 *   **Answers**: `QUEUED <id> <bytes>`, `SENT <id> OK|FAIL|REFUSED <locked|mode>`, `ERR <reason>`, `RECV <id> <base64>`, `INFO ..`, macro progress `STEP i/n` and `DONE ok|aborted`, other ESP state `PEER online=0|1 rssi=<dBm> com=0|1 mode=.. locked=0|1` (after `PONG` and on every change). Other lines are firmware logs: readers ignore what they do not know.
-*   While locked by PIN only `PING`, `REQ_HASH`, `REQ_CONFIG` and `STOP` work.
+*   While locked by PIN only `PING`, `RADIO`, `REQ_HASH`, `REQ_CONFIG` and `STOP` work.
 *   PowerShell example (no install): `$p = New-Object System.IO.Ports.SerialPort COM5,115200; $p.DtrEnable = $true; $p.Open(); $p.WriteLine("SENDTXT hello"); Start-Sleep 1; $p.ReadExisting(); $p.Close()` (`DtrEnable` is required: without it the ESP thinks nobody is listening).
 
 **One-button navigation**: single click = next item; **double click = previous item** (within 320 ms); hold = open/confirm. While holding, a thin bar grows along the bottom edge until it confirms at 800 ms. In landscape the menu shows a `Click: next   2x: back` legend. System Config is ordered by how often items are used (connections and Layout first; Diagnostics, Save Menu and Help lower).

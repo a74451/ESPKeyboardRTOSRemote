@@ -1,5 +1,5 @@
 // ESPKey Remote — keeps the app working offline. Bump VERSION when any file changes.
-const VERSION = 'espkey-remote-v5';
+const VERSION = 'espkey-remote-v6';
 const FILES = [
   './', 'index.html', 'app.css?v=3', 'app.js?v=5', 'manifest.webmanifest', 'help.html',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

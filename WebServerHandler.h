@@ -243,6 +243,8 @@ void handleSave(AsyncWebServerRequest *request) {
 
 // Senha do WiFi deste aparelho: sorteada uma vez e guardada na NVS. Letras minusculas
 // e numeros sem os parecidos (0/o, 1/l/i), para digitar facil no celular.
+bool wifiApOk = false;  // a rede do aparelho subiu de verdade (conferido em setupWiFiAndServer)
+
 void loadOrCreateWifiPassword() {
   preferences.begin("system", false);
   wifiPassword = preferences.getString("wifi_pass", "");
@@ -263,7 +265,16 @@ void setupWiFiAndServer() {
   sprintf(suffix, "%02X%02X", mac[4], mac[5]);
   activeSSID = String(WIFI_SSID_PREFIX) + "_" + String(suffix);
 
-  WiFi.softAP(activeSSID.c_str(), wifiPassword.c_str());
+  // Sobe a rede e confere; se nao subiu, desliga o WiFi e tenta mais uma vez
+  wifiApOk = WiFi.softAP(activeSSID.c_str(), wifiPassword.c_str());
+  if (!wifiApOk) {
+    Serial.println("[WiFi] AP did not start, trying again...");
+    WiFi.mode(WIFI_OFF);
+    delay(300);
+    wifiApOk = WiFi.softAP(activeSSID.c_str(), wifiPassword.c_str());
+  }
+  if (wifiApOk) Serial.printf("[WiFi] AP on the air: %s (channel %d)\n", activeSSID.c_str(), WiFi.channel());
+  else Serial.println("[WiFi] ERROR: AP did not start (phones will not find the network)");
   WiFi.setSleep(false);
   dnsServer.start(53, "*", WiFi.softAPIP());
 

@@ -1574,8 +1574,10 @@ void executeLongClick() {
       [](bool state) {
         wifiEnabled = !state; 
         setWiFiState(state);  
-        if (state && wifiEnabled) {
+        if (state && wifiEnabled && wifiApOk) {
           showWifiInfoScreen();  // ligou: mostra rede, senha e QR para entrar
+        } else if (state && wifiEnabled) {
+          showFeedbackAndReturn("WiFi FAILED to start\nPhones won't see it.\nTurn the ESP off/on", ST77XX_RED, 3500);
         } else if (state) {
           showFeedbackAndReturn("WiFi ON after restart\nThen: WiFi Info", ST77XX_GREEN, 2000);
         } else {
@@ -1595,7 +1597,10 @@ void executeLongClick() {
       [](bool state) {
         bleEnabled = !state;
         setBLEState(state);
-        showFeedbackAndReturn(state ? "Bluetooth ON!" : "Bluetooth OFF!", state ? ST77XX_GREEN : ST77XX_RED, 1000);
+        if (!state) showFeedbackAndReturn("Bluetooth OFF!", ST77XX_RED, 1000);
+        else if (!bleEnabled) showFeedbackAndReturn("BLE ON after restart", ST77XX_GREEN, 2000);   // estava no Link: reinicia
+        else if (bleRadioOk) showFeedbackAndReturn("BLE ON. On the phone\nlook for:\n" + bleDeviceName, ST77XX_GREEN, 3000);
+        else showFeedbackAndReturn("BLE FAILED to start\nPhones won't see it.\nTurn the ESP off/on", ST77XX_RED, 3500);
       }
     );
     return;

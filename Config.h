@@ -220,6 +220,12 @@ void linkHelloSoon();                 // manda o sinal de vida ja (ex.: a COM da
 void serialPeerLine();                // "PEER ..." na COM (pagina)
 // Avisos curtos no rodape do menu (qualquer tarefa pode pedir; o loop() desenha)
 void postNotice(const char* s, uint16_t color);
+// Radios conferidos de verdade (nao so "ligados na configuracao"):
+extern bool wifiApOk;         // a rede WiFi do aparelho subiu (WebServerHandler.h)
+extern bool bleRadioOk;       // o anuncio BLE subiu (BleHandler.h)
+extern String bleDeviceName;  // nome que o celular mostra na lista
+bool bleAdvertisingActive();
+bool bleStartAdvertisingChecked();
 void noticeTick();
 void showConnectedSplash();
 extern volatile uint32_t uiEpoch;     // muda quando a tela troca por acao do usuario ou macro

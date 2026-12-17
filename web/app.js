@@ -325,6 +325,7 @@ function connected(name) {
   setStatus(`Connected (${conn.type === 'usb' ? 'USB' : name}). Checking shortcuts…`, 'ok');
   log('Connected via ' + (conn.type === 'usb' ? 'USB' : 'Bluetooth') + '.');
   sendCmd('PING');
+  if (conn.type === 'usb') sendCmd('RADIO');  // WiFi/BLE no ar de verdade? (firmware antigo ignora)
   sendCmd('REQ_HASH');
 }
 
@@ -383,6 +384,16 @@ function handleLine(msg) {
     log(`Device answered: mode ${info.mode}${info.paired ? ', paired #' + info.code : ''}${info.layout ? ', layout ' + info.layout : ''}`);
     if (pingAsked) { pingAsked = false; setStatus('Link OK (the device answered).', 'ok'); }
     if (info.locked) setStatus('The device is locked by PIN: unlock it on the device.', 'warn');
+    return;
+  }
+  if (msg.startsWith('RADIO ')) {
+    const get = (k) => { const m = msg.match(new RegExp(k + '=(\\S+)')); return m ? m[1] : ''; };
+    const parts = [];
+    if (get('wifi') === '1') parts.push(get('ap') === '1' ? `WiFi network "${get('ssid')}" is on (channel ${get('ch')}, ${get('clients')} connected)` : 'WiFi is ON but the network did NOT start');
+    if (get('ble') === '1') parts.push(get('phone') === '1' ? 'a phone is connected by Bluetooth' : get('adv') === '1' ? `Bluetooth visible as "${get('name')}"` : 'Bluetooth is ON but NOT visible to phones');
+    if (!parts.length) parts.push(get('link') !== 'OFF' ? `WiFi and Bluetooth are off (wireless link ${get('link')} in use)` : 'WiFi and Bluetooth are off');
+    log('Radios: ' + parts.join('; ') + '.');
+    if (/NOT/.test(parts.join(' '))) setStatus('Radio problem: ' + parts.join('; ') + '. Turn the ESP off and on.', 'bad');
     return;
   }
   if (msg.startsWith('PEER ')) {
