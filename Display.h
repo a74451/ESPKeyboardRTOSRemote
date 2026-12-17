@@ -238,12 +238,14 @@ void handleHoldCycle(String title, int initialState, int maxStates, const String
       onStep(state);
 
       if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
-        // Atualiza APENAS o rótulo que está sendo ciclado
+        // Atualiza APENAS o rótulo que está sendo ciclado (letra menor se não couber, ex.: tela em pé)
         tft.fillRect(0, 30, tft.width(), 26, ST77XX_BLACK);
-        tft.setCursor(5, 38);
-        tft.setTextSize(2);
+        int tam = (int)labels[state].length() * 12 + 10 > tft.width() ? 1 : 2;
+        tft.setCursor(5, tam == 2 ? 38 : 42);
+        tft.setTextSize(tam);
         tft.setTextColor(colors[state]);
         tft.println(labels[state]);
+        tft.setTextSize(1);
 
         // Barra de progresso proporcional (limpa e redesenha)
         tft.fillRect(0, tft.height() - 10, tft.width(), 6, ST77XX_BLACK);
@@ -1416,8 +1418,14 @@ void executeLongClick() {
     uint16_t colors[4] = {ST77XX_CYAN, ST77XX_CYAN, ST77XX_CYAN, ST77XX_CYAN};
     handleHoldCycle("TUNING ROTATION", rotationSetting, 4, labels, colors,
       [](int state) {
+        // girar muda largura e altura: limpa a tela toda e redesenha o cabecalho na orientacao nova
+        // (o ciclo desenha o rotulo logo depois)
         rotationSetting = state;
-        tft.setRotation(rotationSetting); 
+        if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+          tft.setRotation(rotationSetting);
+          drawBaseScreenLayout("TUNING ROTATION", ST77XX_WHITE);
+          xSemaphoreGive(spiMutex);
+        }
       },
       [](int state) {
         preferences.begin("system", false);
