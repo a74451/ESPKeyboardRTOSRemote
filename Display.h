@@ -467,77 +467,170 @@ void renderReceiverScreen() {
   linkScreenDirty = true; // o status (par, contagem, etapa) e desenhado pela linkTask
 }
 
-// --- WIFI: nome da rede, senha e QR code para o celular entrar direto ---
-static int qrX0 = 0, qrY0 = 0, qrScale = 2;
+// --- WIFI: duas telas. Texto (rede e senha grandes) e QR sozinho (para a camera do celular) ---
+// Clique alterna entre as duas; segurar sai. Sem rolagem: a senha inteira fica parada na tela.
+static int qrScreenW = 160, qrScreenH = 80;
 static void drawQrOnTft(esp_qrcode_handle_t qr) {
   int n = esp_qrcode_get_size(qr);
-  int side = (n + 4) * qrScale;  // 2 modulos de margem branca de cada lado
-  tft.fillRect(qrX0, qrY0, side, side, ST77XX_WHITE);
+  int margin = 4;                                 // margem branca padrao do QR (4 modulos)
+  int scale = min(qrScreenW, qrScreenH) / (n + 2 * margin);
+  while (scale < 1 && margin > 1) { margin--; scale = min(qrScreenW, qrScreenH) / (n + 2 * margin); }
+  if (scale < 1) scale = 1;
+  int side = (n + 2 * margin) * scale;
+  int x0 = (qrScreenW - side) / 2, y0 = (qrScreenH - side) / 2;
+  tft.fillRect(x0, y0, side, side, ST77XX_WHITE);
   for (int y = 0; y < n; y++)
     for (int x = 0; x < n; x++)
       if (esp_qrcode_get_module(qr, x, y))
-        tft.fillRect(qrX0 + (x + 2) * qrScale, qrY0 + (y + 2) * qrScale, qrScale, qrScale, ST77XX_BLACK);
+        tft.fillRect(x0 + (x + margin) * scale, y0 + (y + margin) * scale, scale, scale, ST77XX_BLACK);
+}
+
+// Maior tamanho de letra (3, 2 ou 1) em que 'chars' caracteres cabem em 'width' pixels
+static int fitTextSize(int chars, int width) {
+  for (int s = 3; s > 1; s--) if (chars * 6 * s <= width) return s;
+  return 1;
+}
+
+static void drawWifiTextView(int W, int H) {
+  bool landscape = W >= H;
+  tft.fillScreen(ST77XX_BLACK);
+  tft.setTextWrap(false);
+  tft.setTextSize(1);
+  tft.setTextColor(ST77XX_YELLOW);
+  tft.setCursor(4, 3);
+  tft.print("WiFi");
+  tft.setTextColor(ST77XX_DARKGREY);
+  int ipLen = strlen(PORTAL_IP_STR);
+  if (landscape) tft.setCursor(W - ipLen * 6 - 4, 3); else tft.setCursor(4, 15);
+  tft.print(PORTAL_IP_STR);
+
+  // Nome da rede: o maior que couber em uma linha
+  int y = landscape ? 15 : 30;
+  int ss = min(2, fitTextSize(activeSSID.length(), W - 8));
+  tft.setTextSize(ss);
+  tft.setTextColor(ST77XX_WHITE);
+  tft.setCursor(4, y);
+  tft.print(activeSSID);
+  y += 8 * ss + (landscape ? 6 : 10);
+
+  // Senha: deitada, uma linha; em pe, ate duas linhas (metade em cada). Centralizada.
+  int len = wifiPassword.length();
+  int lines = 1, ps = fitTextSize(len, W - 4);
+  if (!landscape && ps < 3 && len > 1) {
+    int half = (len + 1) / 2;
+    int s2 = fitTextSize(half, W - 4);
+    if (s2 > ps) { ps = s2; lines = 2; }
+  }
+  tft.setTextSize(ps);
+  tft.setTextColor(ST77XX_CYAN);
+  int per = (len + lines - 1) / lines;
+  for (int l = 0; l < lines; l++) {
+    String part = wifiPassword.substring(l * per, min(len, (l + 1) * per));
+    tft.setCursor((W - (int)part.length() * 6 * ps) / 2, y);
+    tft.print(part);
+    y += 8 * ps + 4;
+  }
+
+  tft.setTextSize(1);
+  tft.setTextColor(ST77XX_ORANGE);
+  if (landscape) {
+    tft.setCursor(4, H - 10);
+    tft.print("Click: QR   Hold: exit");
+  } else {
+    tft.setCursor(4, H - 22); tft.print("Click: QR");
+    tft.setCursor(4, H - 10); tft.print("Hold: exit");
+  }
+}
+
+static void drawWifiQrView(int W, int H) {
+  tft.fillScreen(ST77XX_BLACK);
+  qrScreenW = W;
+  qrScreenH = W >= H ? H : W;   // em pe: QR no quadrado de cima, dicas embaixo
+  // Formato que a camera do celular entende ("Entrar na rede"). Correcao media: mesmo tamanho, le melhor.
+  String payload = "WIFI:T:WPA;S:" + activeSSID + ";P:" + wifiPassword + ";;";
+  esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
+  cfg.display_func = drawQrOnTft;
+  cfg.max_qrcode_version = 4;
+  cfg.qrcode_ecc_level = ESP_QRCODE_ECC_MED;
+  esp_qrcode_generate(&cfg, payload.c_str());
+
+  // Dicas nas sobras ao lado (deitada) ou embaixo (em pe) do QR
+  tft.setTextSize(1);
+  tft.setTextWrap(false);
+  if (W >= H) {
+    // o QR ocupa no maximo a altura: sobra (W-H)/2 de cada lado (40 px na tela 160x80)
+    if (W - H >= 2 * 38) {
+      tft.setTextColor(ST77XX_YELLOW);
+      tft.setCursor(2, 8);  tft.print("Scan");
+      tft.setCursor(2, 18); tft.print("with");
+      tft.setCursor(2, 28); tft.print("camera");
+      tft.setTextColor(ST77XX_ORANGE);
+      int xr = W - 38;
+      tft.setCursor(xr, 8);  tft.print("Click:");
+      tft.setCursor(xr, 18); tft.print("text");
+      tft.setCursor(xr, 56); tft.print("Hold:");
+      tft.setCursor(xr, 66); tft.print("exit");
+    }
+  } else {
+    tft.setTextColor(ST77XX_YELLOW);
+    tft.setCursor(4, W + 8);  tft.print("Scan with");
+    tft.setCursor(4, W + 18); tft.print("the camera");
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.setCursor(4, H - 22); tft.print("Click: text");
+    tft.setCursor(4, H - 10); tft.print("Hold: exit");
+  }
 }
 
 void showWifiInfoScreen() {
   isTuningSetting = true;  // a rolagem do menu nao desenha por cima
   menuOnScreen = false;
-  if (xSemaphoreTake(spiMutex, portMAX_DELAY) != pdTRUE) { isTuningSetting = false; return; }
-  tft.fillScreen(ST77XX_BLACK);
-  tft.setTextWrap(false);
-  tft.setTextSize(1);
   int W = tft.width(), H = tft.height();
-  bool landscape = W >= H;
+  int view = 0;            // 0 = texto, 1 = QR
 
-  if (!wifiEnabled) {
-    tft.setCursor(5, 10);
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) != pdTRUE) { isTuningSetting = false; return; }
+  if (!wifiEnabled || !wifiApOk) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setTextWrap(false);
+    tft.setTextSize(1);
+    tft.setCursor(5, 6);
     tft.setTextColor(ST77XX_RED);
-    tft.println("WiFi is OFF");
+    tft.println(wifiEnabled ? "WiFi FAILED to start" : "WiFi is OFF");
     tft.setTextColor(ST77XX_WHITE);
-    tft.setCursor(5, 26);
-    tft.println("Turn it on first:");
-    tft.setCursor(5, 38);
-    tft.println("System > WiFi");
-    tft.setCursor(5, 50);
-    tft.print("Pass: ");
+    tft.setCursor(5, 20);
+    tft.println(wifiEnabled ? "Turn the ESP off/on" : "Turn it on first:");
+    tft.setCursor(5, 30);
+    if (!wifiEnabled) tft.println("System > WiFi");
+    int ps = fitTextSize(wifiPassword.length(), W - 4);
+    tft.setTextSize(ps);
     tft.setTextColor(ST77XX_CYAN);
+    tft.setCursor(5, 44);
     tft.print(wifiPassword);
+    tft.setTextSize(1);
+    view = -1;             // sem QR: qualquer toque sai
   } else {
-    // QR no formato que a camera do celular entende ("Entrar na rede")
-    String payload = "WIFI:T:WPA;S:" + activeSSID + ";P:" + wifiPassword + ";;";
-    qrScale = 2;
-    int side = 33 * qrScale; // versao 3 (29 modulos) + margem
-    qrX0 = landscape ? 2 : (W - side) / 2;
-    qrY0 = landscape ? (H - side) / 2 : 2;
-    esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
-    cfg.display_func = drawQrOnTft;
-    cfg.max_qrcode_version = 4;
-    cfg.qrcode_ecc_level = ESP_QRCODE_ECC_LOW;
-    esp_qrcode_generate(&cfg, payload.c_str());
-
-    int tx = landscape ? side + 8 : 4;
-    int ty = landscape ? 4 : side + 8;
-    tft.setTextColor(ST77XX_YELLOW);
-    tft.setCursor(tx, ty);      tft.print("WIFI");
-    tft.setTextColor(ST77XX_WHITE);
-    tft.setCursor(tx, ty + 12); tft.print(activeSSID);
-    tft.setCursor(tx, ty + 26); tft.print("Password:");
-    tft.setTextColor(ST77XX_CYAN);
-    tft.setCursor(tx, ty + 36); tft.print(wifiPassword);
-    tft.setTextColor(ST77XX_WHITE);
-    tft.setCursor(tx, ty + 50); tft.print(PORTAL_IP_STR);
-    tft.setTextColor(ST77XX_ORANGE);
-    tft.setCursor(tx, ty + 64); tft.print("Press: back");
+    drawWifiTextView(W, H);
   }
   xSemaphoreGive(spiMutex);
 
-  // Fica na tela ate um toque no botao (ou 2 minutos)
+  // Clique alterna texto/QR; segurar (ou 2 minutos sem mexer) sai
   while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
   vTaskDelay(pdMS_TO_TICKS(100));
-  unsigned long start = millis();
-  while (digitalRead(BUTTON_PIN) == HIGH && millis() - start < 120000) vTaskDelay(pdMS_TO_TICKS(20));
-  while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
-  vTaskDelay(pdMS_TO_TICKS(100));
+  unsigned long idle = millis();
+  while (millis() - idle < 120000) {
+    if (digitalRead(BUTTON_PIN) == HIGH) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    unsigned long t0 = millis();
+    while (digitalRead(BUTTON_PIN) == LOW && millis() - t0 < LONG_CLICK_TIME) vTaskDelay(pdMS_TO_TICKS(10));
+    bool held = digitalRead(BUTTON_PIN) == LOW;
+    while (digitalRead(BUTTON_PIN) == LOW) vTaskDelay(pdMS_TO_TICKS(10));
+    vTaskDelay(pdMS_TO_TICKS(60));
+    if (held || view < 0) break;
+    view = 1 - view;
+    if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+      if (view == 1) drawWifiQrView(W, H); else drawWifiTextView(W, H);
+      xSemaphoreGive(spiMutex);
+    }
+    idle = millis();
+  }
   xSemaphoreTake(buttonSemaphore, 0);
   isTuningSetting = false;
   resetScroll();
