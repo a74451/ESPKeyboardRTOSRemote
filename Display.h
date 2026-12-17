@@ -10,7 +10,10 @@
 
 extern volatile bool linkScreenDirty; // LinkEngine.h: pede redesenho do status do RECEIVER
 volatile bool menuOnScreen = false;   // o menu esta na tela (o link pode usar o rodape)
+volatile uint32_t uiEpoch = 0;        // muda a cada clique e macro: quem desenhou "por fora" nao redesenha por cima
+volatile bool splashActive = false;   // tela "CONNECTED" na frente (nada desenha por cima)
 String footerStatusText(int screenW);
+void drawFooterStatus(int screenW, int y);
 
 void handleHoldToggle(String title, bool initialState, std::function<void(bool)> onStep, std::function<void(bool)> onRelease);
 void handleHoldCycle(String title, int initialState, int maxStates, const String* labels, const uint16_t* colors, std::function<void(int)> onStep, std::function<void(int)> onRelease);
@@ -817,8 +820,7 @@ void renderDisplay() {
     
     tft.drawFastHLine(0, footerLineY, screenW, ST77XX_DARKGREY);
     tft.setTextColor(ST77XX_ORANGE);
-    tft.setCursor(5, footerTextY);
-    tft.print(footerStatusText(screenW));
+    drawFooterStatus(screenW, footerTextY);
     menuOnScreen = true;
     xSemaphoreGive(spiMutex);
   }
@@ -860,7 +862,7 @@ String footerStatusText(int screenW) {
 // Aviso no rodape do menu (link: "Got 1.2 KB -> COM"...). "" = volta o rodape normal.
 // So desenha se o menu estiver na tela e livre; devolve se desenhou.
 bool drawFooterMessage(const String& s, uint16_t color) {
-  if (!menuOnScreen || isTuningSetting || isDeviceLocked || isHidBusy()) return false;
+  if (!menuOnScreen || splashActive || isTuningSetting || isDeviceLocked || isHidBusy()) return false;
   if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(20)) != pdTRUE) return false;
   bool ok = false;
   if (menuOnScreen) {
@@ -869,17 +871,132 @@ bool drawFooterMessage(const String& s, uint16_t color) {
     tft.fillRect(0, footerTextY - 1, screenW, 10, ST77XX_BLACK);
     tft.setTextSize(1);
     tft.setCursor(5, footerTextY);
-    tft.setTextColor(s.length() ? color : ST77XX_ORANGE);
-    tft.print(s.length() ? s : footerStatusText(screenW));
+    if (s.length()) {
+      tft.setTextColor(color);
+      tft.print(s);
+    } else {
+      drawFooterStatus(screenW, footerTextY);
+    }
     ok = true;
   }
   xSemaphoreGive(spiMutex);
   return ok;
 }
 
+// Rodape do menu. No link (CONTROLLER/DUPLEX): par, o outro ESP (barras de sinal ou OFF) e a COM
+// deste PC (pagina/agente aberto). Fora do link: radios, memoria e armazenamento, como antes.
+// PRE-CONDICAO: spiMutex obtido.
+void drawFooterStatus(int screenW, int y) {
+  tft.setTextSize(1);
+  tft.setCursor(5, y);
+  bool link = remoteLinkMode == LINK_MODE_CONTROLLER || remoteLinkMode == LINK_MODE_DUPLEX;
+  if (!link) {
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.print(footerStatusText(screenW));
+    return;
+  }
+  bool largo = screenW >= 120;
+  if (!linkIsPaired()) {
+    tft.setTextColor(ST77XX_RED);
+    tft.print(largo ? "LNK:NO PAIR" : "NO PAIR");
+  } else {
+    char cod[12];
+    snprintf(cod, sizeof(cod), "#%04u ", linkPairCode());
+    tft.setTextColor(ST77XX_ORANGE);
+    tft.print(cod);
+    if (largo) tft.print("ESP");
+    if (linkPeerOnline()) {
+      int lvl = linkSignalLevel(linkPeerRssi());
+      int x = tft.getCursorX() + 1;
+      for (int i = 0; i < 4; i++) tft.fillRect(x + i * 3, y + 7 - (2 + 2 * i), 2, 2 + 2 * i, i < lvl ? ST77XX_GREEN : ST77XX_DARKGREY);
+      tft.setCursor(x + 13, y);
+    } else {
+      tft.setTextColor(ST77XX_RED);
+      tft.print(largo ? ":OFF" : "OFF");
+    }
+  }
+  bool com = (bool)Serial;
+  tft.setTextColor(com ? ST77XX_GREEN : ST77XX_DARKGREY);
+  tft.print(largo ? (com ? " PC:ON" : " PC:--") : " PC");
+  if (pendingRebootTime > 0) { tft.setTextColor(ST77XX_ORANGE); tft.print(" [APPLY]"); }
+}
+
+// ---------------- Avisos curtos no rodape ----------------
+// Qualquer tarefa pede (postNotice); so o loop() desenha (noticeTick), dentro do mutex da tela.
+static portMUX_TYPE noticeMux = portMUX_INITIALIZER_UNLOCKED;
+static char noticeBuf[40];
+static uint16_t noticeColor = ST77XX_WHITE;
+static volatile unsigned long noticeAt = 0;
+static volatile bool noticeNew = false;
+static bool noticeShowing = false;
+static unsigned long noticeLastRefresh = 0;
+
+void postNotice(const char* s, uint16_t color) {
+  portENTER_CRITICAL(&noticeMux);
+  strncpy(noticeBuf, s, sizeof(noticeBuf) - 1);
+  noticeBuf[sizeof(noticeBuf) - 1] = '\0';
+  noticeColor = color;
+  noticeAt = millis();
+  noticeNew = true;
+  portEXIT_CRITICAL(&noticeMux);
+}
+
+void noticeTick() {
+  char txt[40];
+  uint16_t cor = 0;
+  bool novo = false;
+  portENTER_CRITICAL(&noticeMux);
+  if (noticeNew) { memcpy(txt, noticeBuf, sizeof(txt)); cor = noticeColor; noticeNew = false; novo = true; }
+  portEXIT_CRITICAL(&noticeMux);
+  unsigned long agora = millis();
+  if (novo) {
+    noticeShowing = drawFooterMessage(String(txt), cor);   // menu fora da tela: o aviso e descartado
+  } else if (noticeShowing && agora - noticeAt >= 3000) {
+    if (drawFooterMessage("", 0) || !menuOnScreen) noticeShowing = false;
+  } else if (!noticeShowing && agora - noticeLastRefresh >= 5000) {
+    // de tempos em tempos redesenha o rodape (barras de sinal, PC:ON, W:n)
+    noticeLastRefresh = agora;
+    drawFooterMessage("", 0);
+  }
+}
+
+// ---------------- "CONNECTED": primeiro contato com o outro ESP depois de ligar ----------------
+// So aparece com o menu (ou a tela do RECEIVER) livre; se a pessoa mexer, sai na hora e nao volta por cima.
+void showConnectedSplash() {
+  bool recv = remoteLinkMode == LINK_MODE_RECEIVER;
+  if (isTuningSetting || isDeviceLocked || isHidBusy() || (!recv && !menuOnScreen)) {
+    postNotice("Other ESP connected", ST77XX_GREEN);
+    return;
+  }
+  uint32_t epoca = uiEpoch;
+  splashActive = true;
+  if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
+    drawBaseScreenLayout("LINK", ST77XX_CYAN);
+    tft.setTextSize(2);
+    tft.setTextColor(ST77XX_GREEN);
+    tft.setCursor(5, 24);
+    tft.print("CONNECTED");
+    tft.setTextSize(1);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(5, 46);
+    tft.printf("to the other ESP #%04u", linkPairCode());
+    int lvl = linkSignalLevel(linkPeerRssi());
+    tft.setCursor(5, 56);
+    tft.print("Signal ");
+    int x = tft.getCursorX();
+    for (int i = 0; i < 4; i++) tft.fillRect(x + i * 3, 56 + 7 - (2 + 2 * i), 2, 2 + 2 * i, i < lvl ? ST77XX_GREEN : ST77XX_DARKGREY);
+    xSemaphoreGive(spiMutex);
+  }
+  for (int t = 0; t < 30 && uiEpoch == epoca; t++) vTaskDelay(pdMS_TO_TICKS(50));
+  splashActive = false;
+  if (uiEpoch != epoca) return;  // a pessoa ja mexeu: a tela agora e dela
+  resetScroll();
+  if (recv) renderReceiverScreen(); else renderDisplay();
+}
+
 void handleScrollText() {
   // Impede que a tarefa em segundo plano desenhe a rolagem por cima das telas de bloqueio ou recuperação
-  if (isDeviceLocked || isShowingForgotPin || isTuningSetting || isRegisteringPin || isDebugging) return;
+  if (isDeviceLocked || isShowingForgotPin || isTuningSetting || isRegisteringPin || isDebugging || splashActive) return;
   if (remoteLinkMode == LINK_MODE_RECEIVER) return;
 
   if (currentVisibleItems.empty()) return;
@@ -939,6 +1056,7 @@ void handleScrollText() {
 }
 
 void executeShortClick() {
+  uiEpoch = uiEpoch + 1;
   if (pendingRebootTime > 0) {
     pendingRebootTime = millis() + 4000; // Adia o reinício se o usuário ainda está ativo!
   }
@@ -989,6 +1107,7 @@ static void applyLinkMode(int state) {
 }
 
 void executeLongClick() {
+  uiEpoch = uiEpoch + 1;
   menuOnScreen = false;  // qualquer acao longa tira o menu da tela (volta com renderDisplay)
   if (pendingRebootTime > 0) {
     pendingRebootTime = millis() + 4000; 

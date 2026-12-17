@@ -21,7 +21,8 @@
 //    PAIR                              entra em pareamento (30 s)
 //  Respostas: QUEUED <id> <bytes> | SENT <id> OK | SENT <id> FAIL | SENT <id> REFUSED <motivo>
 //             ERR <motivo> | RECV <id> <base64> (dados que chegaram) | INFO <texto>
-//  Andamento de macro: STEP <i>/<n> e DONE.
+//  Andamento de macro: STEP <i>/<n> e DONE. Estado do outro ESP (link): PEER online=.. rssi=.. com=.. mode=.. locked=..
+//  (depois do PONG e sempre que mudar).
 //  Outras linhas (registros do firmware) podem aparecer: quem le ignora o que nao conhece.
 // =============================================================
 
@@ -59,13 +60,24 @@ static void cmdReply(uint8_t src, const String& s) {
   else bleProtoLine(s);
 }
 
-static const char* linkModeName() {
-  switch (remoteLinkMode) {
+static const char* modeNameOf(int m) {
+  switch (m) {
     case LINK_MODE_CONTROLLER: return "CONTROLLER";
     case LINK_MODE_RECEIVER:   return "RECEIVER";
     case LINK_MODE_DUPLEX:     return "DUPLEX";
     default:                   return "OFF";
   }
+}
+static const char* linkModeName() { return modeNameOf(remoteLinkMode); }
+
+// Estado do outro ESP para a pagina: PEER online=<0|1> rssi=<dBm> com=<0|1> mode=<..> locked=<0|1>
+void serialPeerLine() {
+  if (remoteLinkMode == LINK_MODE_OFF) return;
+  char p[96];
+  bool on = linkPeerOnline();
+  snprintf(p, sizeof(p), "PEER online=%d rssi=%d com=%d mode=%s locked=%d", on ? 1 : 0, on ? linkPeerRssi() : 0,
+           linkPeerCom() ? 1 : 0, on ? modeNameOf(linkPeerMode()) : "?", linkPeerLocked() ? 1 : 0);
+  serialProtoLine(p);
 }
 
 // ---------------- Lista de atalhos (sincronizacao da pagina) ----------------
@@ -179,6 +191,7 @@ void handleCommand(String msg, uint8_t src) {
              linkModeName(), linkIsPaired() ? 1 : 0, linkPairCode(),
              activeLayout == LAYOUT_BR ? "BR" : "US", isDeviceLocked ? 1 : 0);
     cmdReply(src, p);
+    if (src == SRC_SERIAL) serialPeerLine();
     return;
   }
   if (msg == "REQ_HASH") { cmdReply(src, "HASH:" + String(calculateConfigHash())); return; }

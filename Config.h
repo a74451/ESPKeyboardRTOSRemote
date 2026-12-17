@@ -60,7 +60,7 @@
 #define LINK_MODE_DUPLEX       3   // envia e recebe (a ponte de clipboard e DUPLEX + agent.py)
 
 // --- Link: tipos de mensagem no ar, limites e erros (LinkEngine.h) ---
-enum LinkKind : uint8_t { LK_DATA = 1, LK_ACK = 2, LK_PAIR = 3, LK_MACRO = 4, LK_TYPE = 5, LK_NACK = 6 };
+enum LinkKind : uint8_t { LK_DATA = 1, LK_ACK = 2, LK_PAIR = 3, LK_MACRO = 4, LK_TYPE = 5, LK_NACK = 6, LK_HELLO = 7 };
 #define LINK_MAX_MSG           16384
 enum LinkErr { LINK_OK = 0, LINK_ERR_NOT_PAIRED, LINK_ERR_NO_LINK, LINK_ERR_BUSY, LINK_ERR_TOO_BIG, LINK_ERR_EMPTY };
 
@@ -208,6 +208,21 @@ int  linkResult(uint32_t seq, uint8_t* why); // 0 pendente, 2 entregue, 3 sem re
 void linkStartPairing();
 void linkCancelPairing();
 int  linkPairStatus();                // 0 parado, 1 procurando, 2 pareado agora, 3 tempo esgotado
+// O outro ESP (sinal de vida a cada 3 s; sem noticia por 10 s = fora)
+bool linkPeerOnline();
+int  linkPeerRssi();                  // dBm do ultimo pacote dele
+int  linkSignalLevel(int rssi);       // 1..4 barras
+bool linkPeerCom();                   // o PC dele esta com a pagina/agente aberto
+bool linkPeerLocked();
+int  linkPeerMode();
+void linkHelloSoon();                 // manda o sinal de vida ja (ex.: a COM daqui abriu)
+void serialPeerLine();                // "PEER ..." na COM (pagina)
+// Avisos curtos no rodape do menu (qualquer tarefa pode pedir; o loop() desenha)
+void postNotice(const char* s, uint16_t color);
+void noticeTick();
+void showConnectedSplash();
+extern volatile uint32_t uiEpoch;     // muda quando a tela troca por acao do usuario ou macro
+extern volatile bool splashActive;
 void showWifiInfoScreen();
 void serialProtoLine(const String& s);  // linha de protocolo na COM (nao trava sem ninguem lendo)
 void deviceProtoLine(const String& s);  // COM + BLE

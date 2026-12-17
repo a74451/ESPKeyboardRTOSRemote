@@ -26,6 +26,7 @@ let usbPort = null, usbReader = null, usbWriter = null, usbAuto = false;
 let userDisconnect = false;
 let syncBuffer = '', syncTimer = null;
 let info = { mode: 'OFF', paired: false, code: '', layout: '', locked: false };
+let peer = null;                 // the other ESP (link): { online, rssi, com, mode, locked }, from "PEER …"
 let target = 'here';             // 'here' = PC of this ESP, 'there' = PC of the other ESP (link)
 let pingAsked = false;
 const isOn = () => !!conn;
@@ -55,7 +56,7 @@ function setConn(state) {
   $('btnDisconnect').hidden = !on;
   $('btnSync').disabled = !on;
   $('btnPing').disabled = !on;
-  if (!on) info = { mode: 'OFF', paired: false, code: '', layout: '', locked: false };
+  if (!on) { info = { mode: 'OFF', paired: false, code: '', layout: '', locked: false }; peer = null; }
   updateLinkUi();
 }
 
@@ -384,6 +385,19 @@ function handleLine(msg) {
     if (info.locked) setStatus('The device is locked by PIN: unlock it on the device.', 'warn');
     return;
   }
+  if (msg.startsWith('PEER ')) {
+    const get = (k) => { const m = msg.match(new RegExp(k + '=(\\S+)')); return m ? m[1] : ''; };
+    const antes = peer;
+    peer = { online: get('online') === '1', rssi: +get('rssi') || 0, com: get('com') === '1', mode: get('mode'), locked: get('locked') === '1' };
+    if (antes && antes.online !== peer.online) {
+      setStatus(peer.online ? 'The other ESP is connected.' : 'The other ESP stopped answering (off or too far).', peer.online ? 'ok' : 'bad');
+    } else if (antes && peer.online && antes.com !== peer.com) {
+      setStatus(peer.com ? 'The app was opened on the other PC.' : 'The app was closed on the other PC.', peer.com ? 'ok' : 'warn');
+    }
+    log(`Other ESP: ${peer.online ? `online, signal ${signal(peer.rssi)} (${peer.rssi} dBm), ${peer.mode}${peer.com ? ', app open there' : ''}${peer.locked ? ', locked' : ''}` : 'offline'}`);
+    updateLinkUi();
+    return;
+  }
   if (msg.startsWith('HASH:')) {
     const hash = msg.slice(5);
     if (localStorage.getItem('espkey_hash') === hash && loadCached()) {
@@ -695,6 +709,7 @@ function setupMouse() {
 
 // ---------------------------------------------------------------- link tab
 const inbox = [];
+const signal = (rssi) => (rssi >= -60 ? 'excellent' : rssi >= -70 ? 'good' : rssi >= -80 ? 'fair' : 'weak');
 
 function updateLinkUi() {
   const usable = linkUsable();
@@ -706,6 +721,11 @@ function updateLinkUi() {
     : info.mode;
   $('lkPair').textContent = !conn || info.mode === 'OFF' ? '—' : info.paired ? `Paired · code ${info.code}` : 'Not paired';
   $('lkPair').className = info.paired ? 'oktxt' : '';
+  const temPar = conn && conn.type === 'usb' && info.mode !== 'OFF' && info.paired;
+  $('lkPeer').textContent = !temPar || !peer ? '—'
+    : !peer.online ? 'Offline (turned off or too far)'
+    : `Online · signal ${signal(peer.rssi)}${peer.com ? ' · app open there' : ' · app closed there'}${peer.locked ? ' · locked (PIN)' : ''}`;
+  $('lkPeer').className = temPar && peer ? (peer.online ? 'oktxt' : 'badtxt') : '';
   const canSend = usable && info.paired;
   ['btnLkSend', 'btnLkType'].forEach((id) => { $(id).disabled = !canSend; });
   $('btnPair').disabled = !(conn && conn.type === 'usb' && info.mode !== 'OFF');

@@ -687,6 +687,7 @@ static String describeStep(JsonVariant v) {
 
 static void drawMacroRunning(bool remote) {
   menuOnScreen = false;
+  uiEpoch = uiEpoch + 1;
   if (xSemaphoreTake(spiMutex, portMAX_DELAY) == pdTRUE) {
     tft.fillScreen(ST77XX_BLACK);
     tft.setCursor(5, 30);

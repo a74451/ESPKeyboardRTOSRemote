@@ -332,6 +332,44 @@ void setup() {
 } // Fim da função setup()
 
 
+// Vigia de conexoes: quando algo liga ou desliga, aviso no rodape (e na pagina, pela COM).
+// Primeiro contato com o outro ESP depois de ligar: tela "CONNECTED" por 1,5 s.
+extern bool deviceConnected;
+static void connectionWatch() {
+  static bool iniciado = false, firstContact = false;
+  static bool wCom = false, wPeer = false, wPeerCom = false, wBle = false;
+  static int wSta = 0;
+  bool link = remoteLinkMode != LINK_MODE_OFF;
+  bool com = (bool)Serial;
+  bool peer = link && linkPeerOnline();
+  bool peerCom = peer && linkPeerCom();
+  bool ble = bleEnabled && bleInitialized && deviceConnected;
+  int sta = wifiEnabled ? WiFi.softAPgetStationNum() : 0;
+  if (!iniciado) {
+    iniciado = true;
+    // o outro ESP comeca como "ainda nao visto": se ja estiver ligado, o primeiro contato aparece
+    wCom = com; wBle = ble; wSta = sta;
+    return;
+  }
+  if (com != wCom) {
+    postNotice(com ? "PC app connected (USB)" : "PC app closed (USB)", com ? ST77XX_GREEN : ST77XX_ORANGE);
+    if (link) linkHelloSoon();  // o outro lado fica sabendo na hora
+  }
+  if (peer != wPeer) {
+    if (peer && !firstContact) { firstContact = true; showConnectedSplash(); }
+    else postNotice(peer ? "Other ESP connected" : "Other ESP lost (off/far)", peer ? ST77XX_GREEN : ST77XX_RED);
+    linkScreenDirty = true;
+    serialPeerLine();
+  } else if (peer && peerCom != wPeerCom) {
+    postNotice(peerCom ? "Other PC opened the app" : "Other PC closed the app", peerCom ? ST77XX_GREEN : ST77XX_ORANGE);
+    linkScreenDirty = true;
+    serialPeerLine();
+  }
+  if (ble != wBle) postNotice(ble ? "Phone connected (BLE)" : "BLE disconnected", ble ? ST77XX_GREEN : ST77XX_ORANGE);
+  if (sta != wSta) postNotice(sta > wSta ? "WiFi: device joined" : "WiFi: device left", sta > wSta ? ST77XX_GREEN : ST77XX_ORANGE);
+  wCom = com; wPeer = peer; wPeerCom = peerCom; wBle = ble; wSta = sta;
+}
+
 // O loop() principal agora fica extremamente limpo e livre de processamento inútil
 void loop() {
   // Processa as requisições de DNS pendentes (Portal Cativo)
@@ -362,6 +400,11 @@ void loop() {
       transmitConfig(SRC_BLE);
     }
   }
+
+  // Conexoes e avisos no rodape (a cada 200 ms; o desenho dos avisos a cada 100 ms)
+  static unsigned long ultimoVigia = 0, ultimoAviso = 0;
+  if (millis() - ultimoVigia >= 200) { ultimoVigia = millis(); connectionWatch(); }
+  if (millis() - ultimoAviso >= 100) { ultimoAviso = millis(); noticeTick(); }
 
   delay(1);
 }

@@ -24,6 +24,7 @@
 //    [0xC1][0xB0][versao=2][tipo][id lo][id hi][parte][total][dados...]
 //    tipo: 1 DADOS (vao para a COM do outro lado)  2 ACK  3 PAREAMENTO
 //          4 MACRO (o outro lado executa)  5 DIGITAR (texto literal)  6 NACK
+//          7 SINAL DE VIDA (a cada 3 s; dados: [flags: 1 = COM aberta, 2 = bloqueado][modo])
 //
 //  O callback do radio so copia o pacote para uma fila; todo o resto roda
 //  na linkTask. A tarefa do botao e a da serial so fazem pedidos.
@@ -83,7 +84,7 @@ volatile uint32_t linkRunCount = 0;      // macros/textos recebidos e executados
 volatile bool linkScreenDirty = true;    // RECEIVER: redesenhar o status
 
 // ---------------- Recepcao: callback -> fila ----------------
-struct LkFrame { uint8_t mac[6]; uint8_t len; uint8_t data[250]; };
+struct LkFrame { uint8_t mac[6]; uint8_t len; int8_t rssi; uint8_t data[250]; };
 static QueueHandle_t lkRxQueue = NULL;
 
 static void OnLinkRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
@@ -92,6 +93,7 @@ static void OnLinkRecv(const esp_now_recv_info_t* info, const uint8_t* data, int
   LkFrame f;
   memcpy(f.mac, info->src_addr, 6);
   f.len = (uint8_t)len;
+  f.rssi = info->rx_ctrl ? (int8_t)info->rx_ctrl->rssi : 0;
   memcpy(f.data, data, len);
   xQueueSend(lkRxQueue, &f, 0); // fila cheia: descarta (o reenvio cobre)
 }
@@ -244,6 +246,30 @@ static void lkSendPairBeacon() {
   lkHeader(f, LK_PAIR, 0, 0, 0);
   memcpy(f + LK_HEADER, lkMyPub, 32);
   lkSendFrame(broadcastAddress, f, sizeof(f));
+}
+
+// ---------------- O outro ESP: sinal de vida ----------------
+static volatile unsigned long lkPeerSeen = 0;   // ultimo pacote dele (millis)
+static volatile int8_t  lkPeerRssi = 0;
+static volatile uint8_t lkPeerFlags = 0;       // 1 = COM aberta la, 2 = bloqueado por PIN
+static volatile uint8_t lkPeerMode = 0;
+static volatile bool    lkHelloNow = false;
+static unsigned long    lkLastHello = 0;
+
+bool linkPeerOnline() { return lkReady && lkPeerSeen && millis() - lkPeerSeen < 10000; }
+int  linkPeerRssi() { return lkPeerRssi; }
+int  linkSignalLevel(int rssi) { return rssi >= -60 ? 4 : rssi >= -70 ? 3 : rssi >= -80 ? 2 : 1; }
+bool linkPeerCom() { return linkPeerOnline() && (lkPeerFlags & 1); }
+bool linkPeerLocked() { return linkPeerOnline() && (lkPeerFlags & 2); }
+int  linkPeerMode() { return lkPeerMode; }
+void linkHelloSoon() { lkHelloNow = true; }
+
+static void lkSendHello() {
+  uint8_t f[LK_HEADER + 2];
+  lkHeader(f, LK_HELLO, 0, 0, 0);
+  f[LK_HEADER] = (Serial ? 1 : 0) | (isDeviceLocked ? 2 : 0);
+  f[LK_HEADER + 1] = (uint8_t)remoteLinkMode;
+  lkSendFrame(lkPeer, f, sizeof(f));
 }
 
 // ---------------- Pedidos de envio (de qualquer tarefa) ----------------
@@ -442,6 +468,16 @@ static void lkOnFrame(const LkFrame& f) {
   if (type == LK_PAIR) { lkOnPairFrame(f); return; }
   if (!lkPaired || memcmp(f.mac, lkPeer, 6) != 0) return;  // so o aparelho pareado
 
+  // qualquer pacote do par mostra que ele esta ai (e a forca do sinal)
+  bool estavaFora = !linkPeerOnline();
+  lkPeerRssi = f.rssi;
+  lkPeerSeen = millis();
+  if (type == LK_HELLO) {
+    if (f.len >= LK_HEADER + 2) { lkPeerFlags = f.data[LK_HEADER]; lkPeerMode = f.data[LK_HEADER + 1]; }
+    if (estavaFora) lkHelloNow = true;  // ele acabou de aparecer: responde ja, para os dois saberem logo
+    return;
+  }
+
   if (type == LK_ACK) {
     if (lkTxActive && id == lkTxId) lkFinishTx(2);
     return;
@@ -527,6 +563,7 @@ int  linkPairStatus() { return lkPairState; }
 // ---------------- Telas ----------------
 // Status do RECEIVER (desenhado so pela linkTask, so quando a tela esta livre)
 static void lkDrawReceiverStatus() {
+  if (splashActive) return;
   if (xSemaphoreTake(spiMutex, pdMS_TO_TICKS(20)) != pdTRUE) return;
   tft.fillRect(0, 18, tft.width(), tft.height() - 34, ST77XX_BLACK);
   tft.setTextSize(1);
@@ -542,26 +579,24 @@ static void lkDrawReceiverStatus() {
     tft.setTextColor(ST77XX_RED);
     tft.print("NOT PAIRED");
   }
-  tft.setCursor(5, 33);
+  tft.setCursor(5, 31);
+  if (linkPeerOnline()) {
+    tft.setTextColor(ST77XX_GREEN);
+    tft.print("Other ESP: online ");
+    int lvl = linkSignalLevel(lkPeerRssi);
+    int x = tft.getCursorX();
+    for (int i = 0; i < 4; i++) tft.fillRect(x + i * 3, 31 + 8 - (2 + 2 * i), 2, 2 + 2 * i, i < lvl ? ST77XX_GREEN : ST77XX_DARKGREY);
+  } else {
+    tft.setTextColor(lkPaired ? ST77XX_ORANGE : ST77XX_DARKGREY);
+    tft.print("Other ESP: off / far");
+  }
+  tft.setCursor(5, 42);
   tft.setTextColor(ST77XX_WHITE);
   tft.printf("Received: %lu", (unsigned long)linkRunCount);
-  tft.setCursor(5, 45);
+  tft.setCursor(5, 53);
   tft.setTextColor(lkStepColor);
   tft.print(lkStep);
   xSemaphoreGive(spiMutex);
-}
-
-// CONTROLLER/DUPLEX: o que aconteceu aparece no rodape do menu por 3 s
-static bool lkFooterShowing = false;
-static void lkFooterTick() {
-  bool want = lkFlashAt && millis() - lkFlashAt < 3000;
-  if (want && lkRedraw) {
-    lkRedraw = false;
-    lkFooterShowing = drawFooterMessage(lkStep, lkStepColor);
-  } else if (!want && lkFooterShowing) {
-    lkFooterShowing = false;
-    drawFooterMessage("", 0);  // volta o rodape normal
-  }
 }
 
 // ---------------- Tarefa do link ----------------
@@ -591,6 +626,13 @@ static void linkTask(void*) {
     lkCheckTxTimeout();
     lkStepPairing();
 
+    // sinal de vida para o par: a cada 3 s, ou ja (quando ele aparece ou a COM daqui muda)
+    if (lkPaired && !lkPairing && (lkHelloNow || millis() - lkLastHello >= 3000)) {
+      lkHelloNow = false;
+      lkLastHello = millis();
+      lkSendHello();
+    }
+
     // Dado recebido quando ninguem lia a COM: entrega assim que alguem abrir a porta
     if (lkHeld.length() && Serial) {
       int w = lkWriteRecv(lkHeldId, (const uint8_t*)lkHeld.c_str(), lkHeld.length());
@@ -610,8 +652,10 @@ static void linkTask(void*) {
         linkScreenDirty = false;
         lkDrawReceiverStatus();
       }
-    } else {
-      lkFooterTick();
+    } else if (lkRedraw) {
+      // CONTROLLER/DUPLEX: o que aconteceu vira aviso no rodape do menu
+      lkRedraw = false;
+      if (lkFlashAt) postNotice(lkStep.c_str(), lkStepColor);
     }
   }
 }
