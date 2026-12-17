@@ -116,8 +116,8 @@
           </div>
           <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
             <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center font-bold text-amber-500">2</div>
-            <h4 class="font-bold text-white">Choose Radio Mode</h4>
-            <p class="text-xs text-slate-400">Use the physical button on the device (or the System Config menu on the screen) to toggle between **Wi-Fi Web Panel** or **Web Bluetooth (BLE) Controller** modes.</p>
+            <h4 class="font-bold text-white">Choose a Mode</h4>
+            <p class="text-xs text-slate-400">In <b>System Config</b>, hold the button to pick how you control it: Wi-Fi panel, Bluetooth, USB cable, or the Link between two PCs. The USB cable works in any mode.</p>
           </div>
           <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 space-y-2">
             <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center font-bold text-amber-500">3</div>
@@ -130,7 +130,7 @@
       <!-- Section: Connection Modes -->
       <section id="connection-modes" class="scroll-mt-24 space-y-4">
         <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-wifi text-amber-500 mr-2"></i>Connection Modes</h2>
-        <p class="text-slate-400">The device operates in one of two connection states to coordinate radio usage:</p>
+        <p class="text-slate-400">The radios are exclusive: Wi-Fi, Bluetooth and the Link use the antenna one at a time (chosen in <b>System Config &gt; Link</b> and the Wi-Fi/BLE toggles). The USB cable works alongside any of them.</p>
         
         <div class="space-y-4 mt-4">
           <div class="bg-slate-950/40 p-5 rounded-xl border border-slate-800 flex flex-col md:flex-row gap-4 items-start">
@@ -160,6 +160,13 @@
               <h4 class="font-bold text-white">Link between two PCs (CONTROLLER, RECEIVER, DUPLEX)</h4>
               <p class="text-sm text-slate-400">Two ESPKeys, one on each PC. <b>System Config &gt; Link</b>: hold and release on the role. <b>CONTROLLER</b> sends (its menu macros run on the other PC), <b>RECEIVER</b> only receives, <b>DUPLEX</b> does both. Pair once: hold <b>LINK: PAIR NOW!</b> (or PAIR on the receiver, or <b>Pair</b> in the app) on both within 30 s; both show the same code. The traffic is encrypted and only the paired device is accepted.</p>
               <p class="text-sm text-slate-400">With the app connected by USB, the <b>Link</b> tab sends text to the other PC (it appears in the other app's Link tab, ready to copy) or makes the other ESP type it, and the <b>Send to: There</b> switch sends shortcuts and typing to the other PC. The clipboard bridge is DUPLEX on both plus <code>agent.py</code> on both PCs.</p>
+            </div>
+          </div>
+          <div class="bg-slate-950/40 p-5 rounded-xl border border-slate-800 flex flex-col md:flex-row gap-4 items-start">
+            <div class="bg-sky-500/10 p-3 rounded-xl border border-sky-500/20 text-sky-400 text-xl"><i class="fa-solid fa-signal"></i></div>
+            <div class="space-y-1">
+              <h4 class="font-bold text-white">Connection feedback on the screen</h4>
+              <p class="text-sm text-slate-400">In Link mode the footer shows the pair code, <b>signal bars</b> for the other ESP (or <span class="font-mono">:OFF</span> when it is off or too far), and <span class="font-mono">PC:ON</span> when the web app or agent has this ESP's USB port open. Short notices appear for 3 s when something changes: the other ESP connected or was lost, the other PC opened or closed the app, a phone connected over Bluetooth, or a device joined Wi-Fi. The first time the two ESPs find each other after power-on, a <b>CONNECTED</b> screen shows the signal for 1.5 s. The app's <b>Link</b> tab shows the same under <b>Other ESP</b>.</p>
             </div>
           </div>
         </div>
@@ -559,7 +566,7 @@
               <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
             </summary>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              ESPKey emulates standard USB keystrokes using raw keycode mappings. If your target computer is set to a non-English keyboard layout (such as ABNT2 or Spanish), the generated characters may conflict. To bypass this for email addresses or complex symbols, **use the new Alt Code utility (`"ALT:64"` or `"ALT:38"`)** to inject the standard ASCII tokens directly via Numpad hardware emulation.
+              ESPKey types the character the target PC expects for each key, so its keyboard layout has to match the PC's. Set it in <b>System Config &gt; Layout</b>: hold the button to cycle <span class="font-mono">[ US ]</span> and <span class="font-mono">[ BR ABNT2 ]</span>, release to choose. With the right layout, accents and <span class="font-mono">@</span> come out correctly. For an email <span class="font-mono">@</span> or <span class="font-mono">&amp;</span> on a PC whose layout you can't change, the layout-independent Alt codes (<span class="font-mono">"ALT:64"</span>, <span class="font-mono">"ALT:38"</span>) type them through the Numpad.
             </p>
           </details>
           <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
@@ -577,7 +584,7 @@
               <span class="text-amber-500 group-open:rotate-180 transition-transform"><i class="fa-solid fa-chevron-down"></i></span>
             </summary>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              If an automated macro goes out of control or is stuck in an infinite loop, **press the physical button on your ESPKey hardware once**. This immediately stops the execution task (`macroTask`), releases all held keys (including `"HOLD"` retention states), and restores the display to the main menu.
+              If an automated macro goes out of control or is stuck in an infinite loop, <b>press the physical button on your ESPKey hardware once</b>. This cancels whatever is typing, releases all held keys (including <span class="font-mono">"HOLD"</span> retention states), and restores the display. You can also press <b>Stop</b> in the web app (over Bluetooth or USB), which does the same thing.
             </p>
           </details>
           <details class="bg-slate-950 p-4 rounded-xl border border-slate-800 group">
