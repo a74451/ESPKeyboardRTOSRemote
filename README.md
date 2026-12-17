@@ -45,6 +45,7 @@ The ESP32-S3 contains a single physical RF path (shared antenna). To prevent tra
     *   `WiFi SoftAP`: Activates the Web Server; disables BLE and ESP-NOW.
     *   `BLE`: Activates Bluetooth; disables Wi-Fi and ESP-NOW.
     *   `Remote Link`: Activates ESP-NOW; disables Wi-Fi and BLE.
+    *   **Radio test**: `tools/RadioTest/RadioTest.ino` turns on only the Wi-Fi network (`ESPKey_TEST`) and BLE advertising (`ESPKey_BLE_TEST`) and shows on the screen whether each is on the air. Flash it once with *USB Mode: Hardware CDC and JTAG* and once with *USB-OTG (TinyUSB)* to tell whether the USB mode affects the radio.
     *   **Checked, not assumed**: after starting, the firmware checks that the Wi-Fi network (`WiFi.softAP` result, one retry) and the BLE advertising (`isAdvertising`, up to 4 tries) are really on the air. The footer shows the name phones will list (`WiFi: ESPKey_XXXX` / `BLE: ESPKey_BLE_XXXX`) or the failure; the menu shows `[FAIL]` instead of `[ON]`; turning it on from the menu shows the name or `FAILED to start`. The `RADIO` command reports it over USB/BLE.
 2.  **Delayed Inactivity Reboot (`pendingRebootTime`)**:
     Switching RF stacks dynamically can lead to memory allocation issues. The system mitigates this by scheduling a physical reboot after **4 seconds of user inactivity**. Actively navigating the menu resets this timer by 4 seconds, allowing users to adjust multiple parameters before the reboot executes.
